@@ -339,6 +339,25 @@ export async function registerRoutes(
     }
   });
 
+  app.post(api.admin.createUser.path, isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const input = api.admin.createUser.input.parse(req.body);
+      const { userId, userName } = getUserInfo(req);
+      const newUser = await storage.createManualUser(input, userId);
+      await storage.createActivityLog({ userId, userName, action: "create_user", entityType: "user", entityId: null, details: `Created user "${input.firstName} ${input.lastName}" with role "${input.role}"` });
+      res.status(201).json(newUser);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+      }
+      if (err instanceof Error && err.message.includes("already exists")) {
+        return res.status(400).json({ message: err.message });
+      }
+      console.error("Error creating user:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.put(api.admin.assignRole.path, isAuthenticated, isAdmin, async (req: any, res) => {
     try {
       const input = api.admin.assignRole.input.parse(req.body);

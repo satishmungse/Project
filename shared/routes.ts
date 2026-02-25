@@ -236,6 +236,21 @@ export const api = {
         403: errorSchemas.notFound,
       },
     },
+    createUser: {
+      method: 'POST' as const,
+      path: '/api/admin/users' as const,
+      input: z.object({
+        firstName: z.string().min(1, "First name is required"),
+        lastName: z.string().min(1, "Last name is required"),
+        email: z.string().email("Valid email is required"),
+        role: z.enum(['admin', 'pmo_manager', 'project_manager', 'viewer']).default('viewer'),
+      }),
+      responses: {
+        201: z.any(),
+        400: errorSchemas.validation,
+        403: errorSchemas.notFound,
+      },
+    },
     assignRole: {
       method: 'PUT' as const,
       path: '/api/admin/users/:id/role' as const,

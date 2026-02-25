@@ -55,7 +55,7 @@ A comprehensive PMO (Project Management Office) system for tracking infrastructu
 - `/api/stages/:id` - Stage updates
 - `/api/alerts` - Alert listing and resolution
 - `/api/projects/:projectId/financial-impacts` - Financial impact records
-- `/api/admin/users` - Admin: list all users with roles
+- `/api/admin/users` - Admin: list all users with roles / POST to create new user
 - `/api/admin/users/:id/role` - Admin: assign role to user
 - `/api/activity-logs` - Activity log listing with filters
 - `/api/projects/:projectId/comments` - Comment CRUD

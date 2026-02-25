@@ -5,13 +5,15 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Users, Activity, Search, Filter } from "lucide-react";
+import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User } from "lucide-react";
 import { format } from "date-fns";
 import type { UserWithRole, AppRole, ActivityLog } from "@shared/schema";
 
@@ -22,11 +24,11 @@ const ROLE_LABELS: Record<AppRole, string> = {
   viewer: "Viewer",
 };
 
-const ROLE_VARIANTS: Record<AppRole, "default" | "secondary" | "outline" | "destructive"> = {
-  admin: "destructive",
-  pmo_manager: "default",
-  project_manager: "secondary",
-  viewer: "outline",
+const ROLE_COLORS: Record<AppRole, string> = {
+  admin: "bg-red-100 text-red-800 border-red-200",
+  pmo_manager: "bg-blue-100 text-blue-800 border-blue-200",
+  project_manager: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  viewer: "bg-slate-100 text-slate-600 border-slate-200",
 };
 
 function getInitials(firstName: string | null, lastName: string | null, email: string | null): string {
@@ -38,12 +40,12 @@ function getInitials(firstName: string | null, lastName: string | null, email: s
 
 export default function Admin() {
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
-      <div className="flex flex-col gap-2">
-        <h1 data-testid="text-admin-title" className="text-3xl md:text-4xl font-display font-bold text-foreground tracking-tight">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6 animate-in fade-in duration-500">
+      <div className="flex flex-col gap-1">
+        <h1 data-testid="text-admin-title" className="text-2xl md:text-3xl font-display font-bold text-foreground tracking-tight">
           Admin Panel
         </h1>
-        <p className="text-muted-foreground">Manage users, roles, and view system activity.</p>
+        <p className="text-sm text-muted-foreground">Manage users, roles, and view system activity.</p>
       </div>
 
       <Tabs defaultValue="users">
@@ -66,6 +68,125 @@ export default function Admin() {
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+function AddUserDialog() {
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<AppRole>("viewer");
+
+  const createUserMutation = useMutation({
+    mutationFn: async (data: { firstName: string; lastName: string; email: string; role: string }) => {
+      const res = await apiRequest("POST", "/api/admin/users", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "User created", description: "New user has been added successfully." });
+      setOpen(false);
+      setFirstName("");
+      setLastName("");
+      setEmail("");
+      setRole("viewer");
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+      toast({ title: "Error", description: "All fields are required", variant: "destructive" });
+      return;
+    }
+    createUserMutation.mutate({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), role });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button data-testid="button-add-user" size="sm">
+          <UserPlus className="w-4 h-4 mr-2" />
+          Add User
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="font-display">Add New User</DialogTitle>
+          <DialogDescription>Create a new user account and assign a role.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="firstName">First Name</Label>
+              <div className="relative">
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  id="firstName"
+                  data-testid="input-new-user-firstname"
+                  placeholder="First name"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="lastName">Last Name</Label>
+              <Input
+                id="lastName"
+                data-testid="input-new-user-lastname"
+                placeholder="Last name"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="email">Email</Label>
+            <div className="relative">
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                id="email"
+                type="email"
+                data-testid="input-new-user-email"
+                placeholder="user@company.ae"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="role">Role</Label>
+            <Select value={role} onValueChange={(v) => setRole(v as AppRole)}>
+              <SelectTrigger data-testid="select-new-user-role">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="pmo_manager">PMO Manager</SelectItem>
+                <SelectItem value="project_manager">Project Manager</SelectItem>
+                <SelectItem value="viewer">Viewer</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} data-testid="button-cancel-add-user">
+              Cancel
+            </Button>
+            <Button type="submit" disabled={createUserMutation.isPending} data-testid="button-submit-add-user">
+              {createUserMutation.isPending ? "Creating..." : "Create User"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -120,21 +241,24 @@ function UserManagement() {
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-4 flex-wrap">
         <div>
-          <CardTitle className="font-display flex items-center gap-2">
+          <CardTitle className="font-display flex items-center gap-2 text-foreground">
             <Shield className="w-5 h-5 text-primary" />
             User Management
           </CardTitle>
           <CardDescription>{users?.length || 0} registered users</CardDescription>
         </div>
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            data-testid="input-user-search"
-            placeholder="Search users..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-9"
-          />
+        <div className="flex items-center gap-3">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              data-testid="input-user-search"
+              placeholder="Search users..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <AddUserDialog />
         </div>
       </CardHeader>
       <CardContent>
@@ -142,11 +266,11 @@ function UserManagement() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>User</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Joined</TableHead>
-                <TableHead>Actions</TableHead>
+                <TableHead className="text-foreground font-semibold">User</TableHead>
+                <TableHead className="text-foreground font-semibold">Email</TableHead>
+                <TableHead className="text-foreground font-semibold">Role</TableHead>
+                <TableHead className="text-foreground font-semibold">Joined</TableHead>
+                <TableHead className="text-foreground font-semibold">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -156,7 +280,7 @@ function UserManagement() {
                     <div className="flex items-center gap-3">
                       <Avatar className="h-9 w-9">
                         <AvatarImage src={user.profileImageUrl || undefined} />
-                        <AvatarFallback className="text-xs font-semibold">
+                        <AvatarFallback className="text-xs font-semibold bg-primary/10 text-primary">
                           {getInitials(user.firstName, user.lastName, user.email)}
                         </AvatarFallback>
                       </Avatar>
@@ -166,22 +290,25 @@ function UserManagement() {
                             ? `${user.firstName} ${user.lastName}`
                             : user.firstName || "Unknown User"}
                         </p>
-                        <p className="text-xs text-muted-foreground">{user.id}</p>
+                        <p className="text-xs text-muted-foreground font-mono">{user.id.slice(0, 12)}...</p>
                       </div>
                     </div>
                   </TableCell>
                   <TableCell>
-                    <span data-testid={`text-email-${user.id}`} className="text-sm text-muted-foreground">
+                    <span data-testid={`text-email-${user.id}`} className="text-sm text-foreground">
                       {user.email || "N/A"}
                     </span>
                   </TableCell>
                   <TableCell>
-                    <Badge data-testid={`badge-role-${user.id}`} variant={ROLE_VARIANTS[user.role]}>
+                    <span
+                      data-testid={`badge-role-${user.id}`}
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${ROLE_COLORS[user.role]}`}
+                    >
                       {ROLE_LABELS[user.role]}
-                    </Badge>
+                    </span>
                   </TableCell>
                   <TableCell>
-                    <span className="text-sm text-muted-foreground">
+                    <span className="text-sm text-foreground">
                       {user.createdAt ? format(new Date(user.createdAt), "MMM dd, yyyy") : "N/A"}
                     </span>
                   </TableCell>
@@ -267,7 +394,7 @@ function ActivityLogs() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="font-display flex items-center gap-2">
+        <CardTitle className="font-display flex items-center gap-2 text-foreground">
           <Activity className="w-5 h-5 text-primary" />
           Activity Logs
         </CardTitle>
@@ -276,7 +403,7 @@ function ActivityLogs() {
       <CardContent className="space-y-6">
         <div className="flex flex-wrap items-end gap-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">User</label>
+            <label className="text-xs font-medium text-foreground uppercase tracking-wider">User</label>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
@@ -289,7 +416,7 @@ function ActivityLogs() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Action</label>
+            <label className="text-xs font-medium text-foreground uppercase tracking-wider">Action</label>
             <Select value={actionFilter} onValueChange={setActionFilter}>
               <SelectTrigger data-testid="select-action-filter" className="w-[160px]">
                 <SelectValue />
@@ -305,7 +432,7 @@ function ActivityLogs() {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Entity Type</label>
+            <label className="text-xs font-medium text-foreground uppercase tracking-wider">Entity Type</label>
             <Select value={entityFilter} onValueChange={setEntityFilter}>
               <SelectTrigger data-testid="select-entity-filter" className="w-[160px]">
                 <SelectValue />
@@ -341,17 +468,17 @@ function ActivityLogs() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Timestamp</TableHead>
-                <TableHead>User</TableHead>
-                <TableHead>Action</TableHead>
-                <TableHead>Entity</TableHead>
-                <TableHead>Details</TableHead>
+                <TableHead className="text-foreground font-semibold">Timestamp</TableHead>
+                <TableHead className="text-foreground font-semibold">User</TableHead>
+                <TableHead className="text-foreground font-semibold">Action</TableHead>
+                <TableHead className="text-foreground font-semibold">Entity</TableHead>
+                <TableHead className="text-foreground font-semibold">Details</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered?.map((log) => (
                 <TableRow key={log.id} data-testid={`row-log-${log.id}`}>
-                  <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                  <TableCell className="whitespace-nowrap text-sm text-foreground">
                     {log.createdAt ? format(new Date(log.createdAt), "MMM dd, yyyy HH:mm") : "N/A"}
                   </TableCell>
                   <TableCell>
@@ -373,7 +500,7 @@ function ActivityLogs() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <span className="text-sm text-muted-foreground max-w-xs truncate block">
+                    <span className="text-sm text-foreground max-w-xs truncate block">
                       {log.details || "-"}
                     </span>
                   </TableCell>

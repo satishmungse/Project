@@ -1,4 +1,4 @@
-import { Briefcase, LayoutDashboard, Users, AlertTriangle, ShieldCheck, ScrollText } from "lucide-react";
+import { Briefcase, LayoutDashboard, Users, AlertTriangle, ShieldCheck, ScrollText, UserPlus } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
@@ -7,12 +7,14 @@ import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarGroupContent,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarHeader,
   SidebarFooter,
+  SidebarSeparator,
 } from "@/components/ui/sidebar";
 
 const mainNav = [
@@ -20,11 +22,6 @@ const mainNav = [
   { title: "Projects", url: "/projects", icon: Briefcase },
   { title: "Stakeholders", url: "/stakeholders", icon: Users },
   { title: "Alerts", url: "/alerts", icon: AlertTriangle },
-];
-
-const adminNav = [
-  { title: "Activity Logs", url: "/admin", icon: ScrollText, adminOnly: false },
-  { title: "Admin Panel", url: "/admin", icon: ShieldCheck, adminOnly: true },
 ];
 
 export function AppSidebar() {
@@ -38,43 +35,38 @@ export function AppSidebar() {
   });
 
   const isAdmin = roleData?.role === "admin";
-
-  const visibleAdminNav = adminNav.filter((item) => !item.adminOnly || isAdmin);
+  const isPMO = roleData?.role === "pmo_manager" || isAdmin;
 
   return (
-    <Sidebar variant="sidebar" collapsible="icon">
-      <SidebarHeader className="p-5 pb-6">
-        <div className="flex items-center gap-3">
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="p-4 pb-2">
+        <Link href="/" className="flex items-center gap-3 px-2">
           <div className="h-9 w-9 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0 overflow-hidden">
             <img src={alNaboodahLogo} alt="Al Naboodah" className="h-8 w-8 object-contain" />
           </div>
-          <div className="flex flex-col overflow-hidden">
+          <div className="flex flex-col overflow-hidden group-data-[collapsible=icon]:hidden">
             <span className="truncate font-bold text-[15px] tracking-tight text-white leading-tight">InfraTrack</span>
-            <span className="truncate text-[11px] text-blue-300/70 font-medium tracking-wide">PMO System</span>
+            <span className="truncate text-[11px] font-medium tracking-wide" style={{ color: 'hsl(213, 80%, 70%)' }}>PMO System</span>
           </div>
-        </div>
+        </Link>
       </SidebarHeader>
 
-      <SidebarContent className="px-3">
+      <SidebarSeparator className="mx-4 bg-white/10" />
+
+      <SidebarContent className="px-2 pt-2">
         <SidebarGroup>
-          <p className="text-[11px] uppercase tracking-widest font-semibold text-slate-400/80 px-3 mb-3">Main Menu</p>
+          <SidebarGroupLabel className="text-[11px] uppercase tracking-widest font-semibold px-3 mb-1" style={{ color: 'hsl(210, 20%, 55%)' }}>
+            Main Menu
+          </SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu className="space-y-1">
+            <SidebarMenu>
               {mainNav.map((item) => {
                 const isActive = location === item.url || (item.url !== "/" && location.startsWith(item.url));
                 return (
                   <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild isActive={isActive} tooltip={item.title}>
-                      <Link
-                        href={item.url}
-                        data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, '-')}`}
-                        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-[14px] transition-all duration-150 ${
-                          isActive
-                            ? 'bg-blue-500 text-white font-semibold shadow-lg shadow-blue-500/25'
-                            : 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
-                        }`}
-                      >
-                        <item.icon className={`h-[18px] w-[18px] flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                    <SidebarMenuButton asChild isActive={isActive} tooltip={item.title} size="default">
+                      <Link href={item.url} data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, '-')}`}>
+                        <item.icon />
                         <span>{item.title}</span>
                       </Link>
                     </SidebarMenuButton>
@@ -85,45 +77,39 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <div className="mx-3 my-4 border-t border-white/[0.08]" />
-
-        {visibleAdminNav.length > 0 && (
-          <SidebarGroup>
-            <p className="text-[11px] uppercase tracking-widest font-semibold text-slate-400/80 px-3 mb-3">Administration</p>
-            <SidebarGroupContent>
-              <SidebarMenu className="space-y-1">
-                {visibleAdminNav.map((item) => {
-                  const isActive = location === item.url;
-                  return (
-                    <SidebarMenuItem key={item.title}>
-                      <SidebarMenuButton asChild isActive={isActive} tooltip={item.title}>
-                        <Link
-                          href={item.url}
-                          data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, '-')}`}
-                          className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-[14px] transition-all duration-150 ${
-                            isActive
-                              ? 'bg-blue-500 text-white font-semibold shadow-lg shadow-blue-500/25'
-                              : 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
-                          }`}
-                        >
-                          <item.icon className={`h-[18px] w-[18px] flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                          <span>{item.title}</span>
-                        </Link>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+        {(isAdmin || isPMO) && (
+          <>
+            <SidebarSeparator className="mx-4 bg-white/10" />
+            <SidebarGroup>
+              <SidebarGroupLabel className="text-[11px] uppercase tracking-widest font-semibold px-3 mb-1" style={{ color: 'hsl(210, 20%, 55%)' }}>
+                Administration
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild isActive={location === "/admin"} tooltip="Admin Panel" size="default">
+                      <Link href="/admin" data-testid="nav-admin-panel">
+                        <ShieldCheck />
+                        <span>Admin Panel</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </>
         )}
       </SidebarContent>
 
-      <SidebarFooter className="p-4 border-t border-white/[0.08]">
-        <div className="flex items-center gap-2 px-1">
-          <div className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="text-[12px] text-slate-400">System Online</span>
-        </div>
+      <SidebarFooter className="p-4">
+        {user && (
+          <div className="flex items-center gap-3 px-2 group-data-[collapsible=icon]:justify-center">
+            <div className="h-2 w-2 rounded-full bg-emerald-400 flex-shrink-0" />
+            <span className="text-[12px] group-data-[collapsible=icon]:hidden" style={{ color: 'hsl(210, 20%, 55%)' }}>
+              {user.firstName || 'User'} — Online
+            </span>
+          </div>
+        )}
       </SidebarFooter>
     </Sidebar>
   );
