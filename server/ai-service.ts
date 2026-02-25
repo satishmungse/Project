@@ -1,0 +1,308 @@
+import OpenAI from "openai";
+import type { ProjectWithDetails, DashboardStats, Stage } from "@shared/schema";
+import type { Notification } from "@shared/schema";
+
+const openai = new OpenAI({
+  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+});
+
+function summarizeProject(p: ProjectWithDetails): string {
+  const stages = p.stages?.map(s => {
+    const sla = s.slaWorkingDays || 0;
+    const delay = s.delayDays || 0;
+    const pct = (s as any).percentComplete || 0;
+    return `  - Stage "${s.name}": status=${s.status}, SLA=${sla}d, delay=${delay}d, %complete=${pct}, owner=${(s as any).owner?.name || "N/A"}, delayReason=${s.delayReason || "none"}`;
+  }).join("\n") || "  No stages";
+
+  const risks = p.risks?.map(r =>
+    `  - Risk: ${r.description}, likelihood=${r.likelihood}, impact=${r.impact}, status=${r.status}, estimatedCost=${r.estimatedTotalCost}`
+  ).join("\n") || "  No risks";
+
+  const penalties = p.contractorPenalties?.map(cp =>
+    `  - Contractor: ${cp.contractorName}, accrued=${cp.accruedPenalty}, certified=${cp.certifiedPenalty}, recovered=${cp.recoveredPenalty}`
+  ).join("\n") || "  No penalties";
+
+  const financials = p.financialImpacts?.map(fi =>
+    `  - ${fi.impactType}: totalCost=${fi.totalCost}, recoverable=${fi.isRecoverable}`
+  ).join("\n") || "  No financial impacts";
+
+  const alerts = p.alerts?.filter(a => !a.isResolved).map(a =>
+    `  - [${a.severity}] ${a.type}: ${a.message}`
+  ).join("\n") || "  No active alerts";
+
+  return `Project: ${p.name} (${p.projectId})
+  Business Unit: ${p.businessUnit || "N/A"}
+  Type: ${p.projectType || "N/A"}
+  Priority: ${p.priority || "N/A"}
+  Status: ${p.status}, RAG: ${p.ragStatus}
+  Budget: AED ${p.approvedBudget || 0}
+  PMO Owner: ${p.pmoOwner || "N/A"}
+  Planned: ${p.plannedStartDate || "N/A"} to ${p.plannedEndDate || "N/A"}
+  Actual Start: ${p.actualStartDate || "Not started"}
+  % Complete: ${p.percentComplete || 0}%
+  Stakeholders: ${p.stakeholders?.length || 0}
+Stages:
+${stages}
+Active Alerts:
+${alerts}
+Risks:
+${risks}
+Financial Impacts:
+${financials}
+Contractor Penalties:
+${penalties}`;
+}
+
+export interface RiskPrediction {
+  riskScore: number;
+  riskLevel: "Low" | "Medium" | "High" | "Critical";
+  factors: { factor: string; severity: string; detail: string }[];
+  recommendations: string[];
+  summary: string;
+}
+
+export async function generateRiskPrediction(project: ProjectWithDetails): Promise<RiskPrediction> {
+  const prompt = `You are an AI risk analyst for infrastructure and construction projects in the UAE. Analyze this project and provide a risk prediction.
+
+${summarizeProject(project)}
+
+Today's date: ${new Date().toISOString().split("T")[0]}
+
+Provide a JSON response with:
+- riskScore: 0-100 (0=no risk, 100=critical)
+- riskLevel: "Low"|"Medium"|"High"|"Critical"
+- factors: array of { factor: string, severity: "Low"|"Medium"|"High"|"Critical", detail: string }
+- recommendations: array of actionable recommendations
+- summary: 2-3 sentence executive summary of risk posture
+
+Consider: SLA consumption, delay patterns, budget utilization, number of active alerts, risk register items, contractor penalties, stakeholder coverage, and timeline pressure.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    messages: [{ role: "user", content: prompt }],
+    response_format: { type: "json_object" },
+    max_completion_tokens: 2000,
+  });
+
+  return JSON.parse(response.choices[0]?.message?.content || "{}");
+}
+
+export interface DelayAnalysis {
+  rootCause: string;
+  contributingFactors: string[];
+  recommendations: string[];
+  similarPatterns: string;
+  estimatedRecoveryDays: number;
+  impactAssessment: string;
+}
+
+export async function generateDelayAnalysis(project: ProjectWithDetails, stage: any): Promise<DelayAnalysis> {
+  const prompt = `You are an AI project management analyst specializing in infrastructure projects in the UAE. Analyze this delayed/in-progress stage and identify root causes.
+
+Project Context:
+${summarizeProject(project)}
+
+Stage Being Analyzed:
+  Name: ${stage.name}
+  Status: ${stage.status}
+  SLA Working Days: ${stage.slaWorkingDays || "N/A"}
+  Delay Days: ${stage.delayDays || 0}
+  Delay Reason (if recorded): ${stage.delayReason || "Not recorded"}
+  Responsible Party: ${stage.responsibleParty || "Not assigned"}
+  Owner: ${(stage as any).owner?.name || "N/A"}
+  Planned: ${stage.plannedStartDate || "N/A"} to ${stage.plannedEndDate || "N/A"}
+  Actual Start: ${stage.actualStartDate || "Not started"}
+  % Complete: ${(stage as any).percentComplete || 0}%
+
+Today's date: ${new Date().toISOString().split("T")[0]}
+
+Provide a JSON response with:
+- rootCause: most likely root cause of the delay
+- contributingFactors: array of contributing factors
+- recommendations: array of specific corrective actions
+- similarPatterns: description of common patterns in similar projects
+- estimatedRecoveryDays: estimated working days to recover from the delay
+- impactAssessment: how this delay impacts the overall project`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    messages: [{ role: "user", content: prompt }],
+    response_format: { type: "json_object" },
+    max_completion_tokens: 2000,
+  });
+
+  return JSON.parse(response.choices[0]?.message?.content || "{}");
+}
+
+export async function generateExecutiveSummary(
+  projects: ProjectWithDetails[],
+  stats: DashboardStats,
+  singleProjectId?: number
+): Promise<string> {
+  const projectData = singleProjectId
+    ? projects.filter(p => p.id === singleProjectId).map(summarizeProject).join("\n\n")
+    : projects.map(summarizeProject).join("\n\n");
+
+  const statsText = `Portfolio Stats:
+  Total Projects: ${stats.totalProjects}
+  Active: ${stats.activeProjects}
+  Delayed: ${stats.delayedProjects}
+  Total Delay Days: ${stats.totalDelayDays}
+  Financial Impact: AED ${stats.totalFinancialImpact}
+  Penalties Accrued: AED ${stats.totalPenaltiesAccrued}
+  Penalties Recovered: AED ${stats.totalPenaltiesRecovered}
+  RAG: Red=${stats.redProjects}, Amber=${stats.amberProjects}, Green=${stats.greenProjects}
+  Unresolved Alerts: ${stats.unresolvedAlerts}`;
+
+  const scope = singleProjectId ? "this specific project" : "the entire portfolio";
+  const prompt = `You are a senior PMO executive writing a briefing for Al Naboodah leadership. Generate a professional executive summary for ${scope}.
+
+${statsText}
+
+${projectData}
+
+Today's date: ${new Date().toISOString().split("T")[0]}
+
+Write a clear, professional executive summary in markdown format covering:
+1. **Portfolio/Project Overview** - Current state and health
+2. **Key Highlights** - Notable achievements or milestones
+3. **Areas of Concern** - Risks, delays, and issues requiring attention
+4. **Financial Summary** - Budget status, penalties, and financial exposure
+5. **Recommended Actions** - Top 3-5 priority actions for leadership
+
+Use AED for all currency amounts. Be specific with project names and numbers. Keep it concise but comprehensive (300-500 words).`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    messages: [{ role: "user", content: prompt }],
+    max_completion_tokens: 3000,
+  });
+
+  return response.choices[0]?.message?.content || "Unable to generate summary.";
+}
+
+export interface SlaForecast {
+  stageForecasts: {
+    stageId: number;
+    stageName: string;
+    currentConsumption: number;
+    predictedBreachDate: string | null;
+    breachLikelihood: "Low" | "Medium" | "High" | "Very High";
+    daysUntilBreach: number | null;
+    recommendation: string;
+  }[];
+  overallAssessment: string;
+}
+
+export async function generateSlaForecast(project: ProjectWithDetails): Promise<SlaForecast> {
+  const prompt = `You are an AI SLA analyst for infrastructure projects. Predict SLA breach likelihood for each active stage.
+
+${summarizeProject(project)}
+
+Today's date: ${new Date().toISOString().split("T")[0]}
+
+For each active (non-completed, non-cancelled) stage, provide a JSON response with:
+- stageForecasts: array of {
+    stageId: number,
+    stageName: string,
+    currentConsumption: percentage of SLA days consumed so far,
+    predictedBreachDate: ISO date string when SLA will likely be breached (null if unlikely),
+    breachLikelihood: "Low"|"Medium"|"High"|"Very High",
+    daysUntilBreach: estimated working days until breach (null if unlikely),
+    recommendation: specific action to prevent breach
+  }
+- overallAssessment: 2-3 sentence overall SLA health assessment
+
+Consider velocity of work, historical delay patterns in the project, and typical infrastructure project timelines in the UAE.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    messages: [{ role: "user", content: prompt }],
+    response_format: { type: "json_object" },
+    max_completion_tokens: 2000,
+  });
+
+  return JSON.parse(response.choices[0]?.message?.content || '{"stageForecasts":[],"overallAssessment":""}');
+}
+
+export async function queryProjects(
+  question: string,
+  projects: ProjectWithDetails[],
+  stats: DashboardStats
+): Promise<string> {
+  const projectSummaries = projects.map(summarizeProject).join("\n\n---\n\n");
+
+  const statsText = `Portfolio Stats:
+  Total Projects: ${stats.totalProjects}, Active: ${stats.activeProjects}, Delayed: ${stats.delayedProjects}
+  Total Delay Days: ${stats.totalDelayDays}
+  Financial Impact: AED ${stats.totalFinancialImpact}
+  Penalties Accrued: AED ${stats.totalPenaltiesAccrued}, Recovered: AED ${stats.totalPenaltiesRecovered}
+  RAG: Red=${stats.redProjects}, Amber=${stats.amberProjects}, Green=${stats.greenProjects}
+  Unresolved Alerts: ${stats.unresolvedAlerts}`;
+
+  const prompt = `You are an AI assistant for Al Naboodah's PMO system (InfraTrack). Answer the user's question based on the project data below. Be specific, use real project names, numbers, and dates. Use AED for currency. Keep answers concise and actionable.
+
+${statsText}
+
+Projects Data:
+${projectSummaries}
+
+Today's date: ${new Date().toISOString().split("T")[0]}
+
+User Question: ${question}
+
+Answer in markdown format. If the question cannot be answered from the data, say so clearly.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    messages: [{ role: "user", content: prompt }],
+    max_completion_tokens: 2000,
+  });
+
+  return response.choices[0]?.message?.content || "I couldn't generate an answer. Please try rephrasing your question.";
+}
+
+export interface BudgetAnalysis {
+  budgetHealth: "Healthy" | "At Risk" | "Over Budget" | "Critical";
+  approvedBudget: number;
+  spentToDate: number;
+  varianceAmount: number;
+  variancePercent: number;
+  projectedFinalCost: number;
+  costPerformanceIndex: number;
+  analysis: string;
+  recommendations: string[];
+  riskFactors: string[];
+}
+
+export async function generateBudgetAnalysis(project: ProjectWithDetails): Promise<BudgetAnalysis> {
+  const prompt = `You are a financial analyst specializing in infrastructure project budgets in the UAE (AED currency). Analyze this project's budget health.
+
+${summarizeProject(project)}
+
+Today's date: ${new Date().toISOString().split("T")[0]}
+
+Calculate and provide a JSON response with:
+- budgetHealth: "Healthy"|"At Risk"|"Over Budget"|"Critical"
+- approvedBudget: the approved budget amount
+- spentToDate: estimated amount spent based on % complete and financial impacts
+- varianceAmount: difference between planned and actual spending (negative = over budget)
+- variancePercent: variance as percentage
+- projectedFinalCost: estimated total cost at completion based on current burn rate
+- costPerformanceIndex: CPI value (>1 is good, <1 is over budget)
+- analysis: 3-4 sentence narrative analysis of budget status
+- recommendations: array of specific budget recommendations
+- riskFactors: array of budget risk factors
+
+Consider: approved budget, financial impacts recorded, contractor penalties, delay costs, % complete vs budget consumed, and typical cost overrun patterns in UAE infrastructure projects.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    messages: [{ role: "user", content: prompt }],
+    response_format: { type: "json_object" },
+    max_completion_tokens: 2000,
+  });
+
+  return JSON.parse(response.choices[0]?.message?.content || "{}");
+}

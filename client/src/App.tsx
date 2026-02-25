@@ -13,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { LogOut, User, Bell, AlertTriangle, Info, CheckCircle2, Clock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Notification } from "@shared/schema";
+import { AIChatWidget } from "@/components/ai-chat";
 import NotFound from "@/pages/not-found";
 import Login from "@/pages/login";
 
@@ -24,6 +25,7 @@ import Stakeholders from "@/pages/stakeholders";
 import Alerts from "@/pages/alerts";
 import Admin from "@/pages/admin";
 import Reports from "@/pages/reports";
+import AIInsights from "@/pages/ai-insights";
 
 function Router() {
   return (
@@ -35,6 +37,7 @@ function Router() {
       <Route path="/stakeholders" component={Stakeholders}/>
       <Route path="/alerts" component={Alerts}/>
       <Route path="/reports" component={Reports}/>
+      <Route path="/ai-insights" component={AIInsights}/>
       <Route path="/admin" component={Admin}/>
       <Route component={NotFound} />
     </Switch>
@@ -254,6 +257,7 @@ function AuthenticatedApp() {
           </main>
         </div>
       </div>
+      <AIChatWidget />
     </SidebarProvider>
   );
 }

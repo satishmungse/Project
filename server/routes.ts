@@ -6,6 +6,7 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import type { AppRole } from "@shared/schema";
 import { runSlaCheck } from "./sla-engine";
+import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis } from "./ai-service";
 import { users } from "@shared/models/auth";
 import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks } from "@shared/schema";
 import { db } from "./db";
@@ -827,6 +828,84 @@ export async function registerRoutes(
     } catch (error: any) {
       console.error("Reset data error:", error);
       res.status(500).json({ message: error.message || "Failed to reset data" });
+    }
+  });
+
+  // AI Routes
+  app.post("/api/ai/risk-prediction/:projectId", isAuthenticated, async (req: any, res) => {
+    try {
+      const project = await storage.getProject(Number(req.params.projectId));
+      if (!project) return res.status(404).json({ message: "Project not found" });
+      const result = await generateRiskPrediction(project);
+      res.json(result);
+    } catch (err) {
+      console.error("AI risk prediction error:", err);
+      res.status(500).json({ message: "Failed to generate risk prediction" });
+    }
+  });
+
+  app.post("/api/ai/delay-analysis/:projectId/:stageId", isAuthenticated, async (req: any, res) => {
+    try {
+      const project = await storage.getProject(Number(req.params.projectId));
+      if (!project) return res.status(404).json({ message: "Project not found" });
+      const stage = project.stages?.find(s => s.id === Number(req.params.stageId));
+      if (!stage) return res.status(404).json({ message: "Stage not found" });
+      const result = await generateDelayAnalysis(project, stage);
+      res.json(result);
+    } catch (err) {
+      console.error("AI delay analysis error:", err);
+      res.status(500).json({ message: "Failed to generate delay analysis" });
+    }
+  });
+
+  app.post("/api/ai/executive-summary", isAuthenticated, async (req: any, res) => {
+    try {
+      const projects = await storage.getProjects();
+      const stats = await storage.getDashboardStats();
+      const projectId = req.body.projectId ? Number(req.body.projectId) : undefined;
+      const result = await generateExecutiveSummary(projects, stats, projectId);
+      res.json({ summary: result });
+    } catch (err) {
+      console.error("AI executive summary error:", err);
+      res.status(500).json({ message: "Failed to generate executive summary" });
+    }
+  });
+
+  app.post("/api/ai/sla-forecast/:projectId", isAuthenticated, async (req: any, res) => {
+    try {
+      const project = await storage.getProject(Number(req.params.projectId));
+      if (!project) return res.status(404).json({ message: "Project not found" });
+      const result = await generateSlaForecast(project);
+      res.json(result);
+    } catch (err) {
+      console.error("AI SLA forecast error:", err);
+      res.status(500).json({ message: "Failed to generate SLA forecast" });
+    }
+  });
+
+  app.post("/api/ai/query", isAuthenticated, async (req: any, res) => {
+    try {
+      const { question } = req.body;
+      if (!question) return res.status(400).json({ message: "Question is required" });
+      const projects = await storage.getProjects();
+      const stats = await storage.getDashboardStats();
+      const answer = await queryProjects(question, projects, stats);
+      res.json({ answer });
+    } catch (err) {
+      console.error("AI query error:", err);
+      res.status(500).json({ message: "Failed to process query" });
+    }
+  });
+
+  app.post("/api/ai/budget-analysis/:projectId", isAuthenticated, async (req: any, res) => {
+    try {
+      const project = await storage.getProject(Number(req.params.projectId));
+      if (!project) return res.status(404).json({ message: "Project not found" });
+      const result = await generateBudgetAnalysis(project);
+      res.json(result);
+    } catch (err) {
+      console.error("AI budget analysis error:", err);
+      res.status(500).json({ message: "Failed to generate budget analysis" });
     }
   });
 

@@ -83,14 +83,35 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `/api/activity-logs` - Activity log listing with filters
 - `/api/projects/:projectId/comments` - Comment CRUD
 
+## AI Features (OpenAI via Replit AI Integrations - gpt-5.2)
+1. **Risk Predictor** - AI analyzes project data (SLA consumption, delays, budget, alerts, risks) and returns risk score (0-100), risk level, factors, and recommendations
+2. **Executive Summary Generator** - One-click natural language portfolio or single-project briefing in markdown
+3. **Budget Variance Analysis** - AI projects final cost, calculates CPI, identifies budget risk factors
+4. **SLA Forecasting** - Predicts breach dates and likelihood per stage based on velocity
+5. **Delay Root Cause Analysis** - AI analyzes delayed stages, suggests root cause and corrective actions
+6. **Natural Language Chat** - Floating "Ask AI" widget for querying project data in plain English
+7. **Smart Notifications** - AI-generated notifications from SLA engine, status changes, RAG alerts, task assignments
+
+## AI API Routes
+- POST `/api/ai/risk-prediction/:projectId` - Risk analysis with score/factors/recommendations
+- POST `/api/ai/delay-analysis/:projectId/:stageId` - Delay root cause analysis
+- POST `/api/ai/executive-summary` - Executive briefing (body: { projectId?: number })
+- POST `/api/ai/sla-forecast/:projectId` - SLA breach predictions
+- POST `/api/ai/query` - Natural language Q&A (body: { question: string })
+- POST `/api/ai/budget-analysis/:projectId` - Budget variance analysis
+
 ## Key Files
 - `shared/schema.ts` - Database schema and types
 - `server/routes.ts` - Express route handlers with auth middleware + seed data
 - `server/storage.ts` - Database storage layer (DatabaseStorage)
 - `server/sla-engine.ts` - SLA percentage calculation and auto-alert generation
+- `server/ai-service.ts` - AI intelligence functions (risk, delay, summary, SLA forecast, budget, chat)
 - `server/replit_integrations/auth/` - Replit Auth module (DO NOT MODIFY)
+- `server/replit_integrations/audio/client.ts` - OpenAI client (Replit AI Integrations)
 - `server/db.ts` - Database connection
-- `client/src/App.tsx` - App shell with routing, notification bell, user menu
+- `client/src/App.tsx` - App shell with routing, AI chat widget
+- `client/src/pages/ai-insights.tsx` - AI Insights page (5 tabs: Risk, Summary, Budget, SLA, Delay)
+- `client/src/components/ai-chat.tsx` - Floating AI chat widget
 - `client/src/pages/my-work.tsx` - My Work / Home screen
 - `client/src/pages/dashboard.tsx` - Executive dashboard
 - `client/src/pages/projects/index.tsx` - Project list with Grid/Kanban views
@@ -99,7 +120,7 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `client/src/pages/alerts.tsx` - Alert management
 - `client/src/pages/reports.tsx` - Reports (SLA Compliance, Financial Summary, Stakeholder Performance)
 - `client/src/pages/admin.tsx` - Admin panel (Users, Activity Logs, Access Control, Templates)
-- `client/src/components/app-sidebar.tsx` - Sidebar with role-based nav items
+- `client/src/components/app-sidebar.tsx` - Sidebar with role-based nav items + notification bell
 
 ## Design System
 - Sidebar: dark navy `--sidebar-background: 222 47% 14%`, active blue `--sidebar-accent: 213 94% 58%`

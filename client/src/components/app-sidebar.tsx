@@ -1,4 +1,4 @@
-import { Briefcase, FolderKanban, LayoutDashboard, Users, AlertTriangle, ShieldCheck, BarChart3, LogOut, ChevronRight, Bell, CheckCheck } from "lucide-react";
+import { Briefcase, FolderKanban, LayoutDashboard, Users, AlertTriangle, ShieldCheck, BarChart3, LogOut, ChevronRight, Bell, CheckCheck, Sparkles } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -31,6 +31,7 @@ const mainNav = [
   { title: "Stakeholders", url: "/stakeholders", icon: Users },
   { title: "Alerts", url: "/alerts", icon: AlertTriangle },
   { title: "Reports", url: "/reports", icon: BarChart3 },
+  { title: "AI Insights", url: "/ai-insights", icon: Sparkles },
 ];
 
 function NotificationBell() {
