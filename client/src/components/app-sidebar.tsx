@@ -8,45 +8,24 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarHeader,
+  SidebarFooter,
 } from "@/components/ui/sidebar";
 
-const navItems = [
+const mainNav = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Projects", url: "/projects", icon: Briefcase },
   { title: "Stakeholders", url: "/stakeholders", icon: Users },
   { title: "Alerts", url: "/alerts", icon: AlertTriangle },
-  { title: "Activity Logs", url: "/admin", icon: ScrollText, section: "admin" },
-  { title: "Admin", url: "/admin", icon: ShieldCheck, adminOnly: true },
 ];
 
-function NavItem({ item, isActive }: { item: typeof navItems[number]; isActive: boolean }) {
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        asChild
-        isActive={isActive}
-        tooltip={item.title}
-      >
-        <Link
-          href={item.url}
-          className={`flex items-center gap-3 mx-2 my-1 px-4 py-3 rounded-xl transition-all duration-200 ${
-            isActive
-              ? 'bg-primary text-white font-medium shadow-md shadow-primary/30'
-              : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-          }`}
-        >
-          <item.icon className={`h-5 w-5 ${isActive ? 'text-white' : 'text-sidebar-foreground/60'}`} />
-          <span>{item.title}</span>
-        </Link>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  );
-}
+const adminNav = [
+  { title: "Activity Logs", url: "/admin", icon: ScrollText, adminOnly: false },
+  { title: "Admin Panel", url: "/admin", icon: ShieldCheck, adminOnly: true },
+];
 
 export function AppSidebar() {
   const [location] = useLocation();
@@ -60,55 +39,92 @@ export function AppSidebar() {
 
   const isAdmin = roleData?.role === "admin";
 
-  const mainItems = navItems.filter((item) => !item.adminOnly && item.section !== "admin");
-  const adminSectionItems = navItems.filter((item) => {
-    if (item.adminOnly) return isAdmin;
-    if (item.section === "admin") return true;
-    return false;
-  });
+  const visibleAdminNav = adminNav.filter((item) => !item.adminOnly || isAdmin);
 
   return (
     <Sidebar variant="sidebar" collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border py-4 px-4">
+      <SidebarHeader className="p-5 pb-6">
         <div className="flex items-center gap-3">
-          <img src={alNaboodahLogo} alt="Al Naboodah" className="h-10 w-auto object-contain" />
-          <div className="flex flex-col flex-1 overflow-hidden">
-            <span className="truncate font-bold text-sm tracking-tight text-sidebar-foreground">InfraTrack</span>
-            <span className="truncate text-[10px] text-sidebar-foreground/50 font-medium uppercase tracking-wider">PMO System</span>
+          <div className="h-9 w-9 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0 overflow-hidden">
+            <img src={alNaboodahLogo} alt="Al Naboodah" className="h-8 w-8 object-contain" />
+          </div>
+          <div className="flex flex-col overflow-hidden">
+            <span className="truncate font-bold text-[15px] tracking-tight text-white leading-tight">InfraTrack</span>
+            <span className="truncate text-[11px] text-blue-300/70 font-medium tracking-wide">PMO System</span>
           </div>
         </div>
       </SidebarHeader>
-      <SidebarContent>
+
+      <SidebarContent className="px-3">
         <SidebarGroup>
-          <SidebarGroupLabel className="text-xs uppercase tracking-wider font-semibold text-sidebar-foreground/40 mt-4 mb-2 px-4">
-            Navigation
-          </SidebarGroupLabel>
+          <p className="text-[11px] uppercase tracking-widest font-semibold text-slate-400/80 px-3 mb-3">Main Menu</p>
           <SidebarGroupContent>
-            <SidebarMenu>
-              {mainItems.map((item) => {
+            <SidebarMenu className="space-y-1">
+              {mainNav.map((item) => {
                 const isActive = location === item.url || (item.url !== "/" && location.startsWith(item.url));
-                return <NavItem key={item.title} item={item} isActive={isActive} />;
+                return (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton asChild isActive={isActive} tooltip={item.title}>
+                      <Link
+                        href={item.url}
+                        data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, '-')}`}
+                        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-[14px] transition-all duration-150 ${
+                          isActive
+                            ? 'bg-blue-500 text-white font-semibold shadow-lg shadow-blue-500/25'
+                            : 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
+                        }`}
+                      >
+                        <item.icon className={`h-[18px] w-[18px] flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                        <span>{item.title}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
               })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {adminSectionItems.length > 0 && (
+        <div className="mx-3 my-4 border-t border-white/[0.08]" />
+
+        {visibleAdminNav.length > 0 && (
           <SidebarGroup>
-            <SidebarGroupLabel className="text-xs uppercase tracking-wider font-semibold text-sidebar-foreground/40 mt-4 mb-2 px-4">
-              Administration
-            </SidebarGroupLabel>
+            <p className="text-[11px] uppercase tracking-widest font-semibold text-slate-400/80 px-3 mb-3">Administration</p>
             <SidebarGroupContent>
-              <SidebarMenu>
-                {adminSectionItems.map((item) => {
+              <SidebarMenu className="space-y-1">
+                {visibleAdminNav.map((item) => {
                   const isActive = location === item.url;
-                  return <NavItem key={item.title} item={item} isActive={isActive} />;
+                  return (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton asChild isActive={isActive} tooltip={item.title}>
+                        <Link
+                          href={item.url}
+                          data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, '-')}`}
+                          className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-[14px] transition-all duration-150 ${
+                            isActive
+                              ? 'bg-blue-500 text-white font-semibold shadow-lg shadow-blue-500/25'
+                              : 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
+                          }`}
+                        >
+                          <item.icon className={`h-[18px] w-[18px] flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                          <span>{item.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
                 })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         )}
       </SidebarContent>
+
+      <SidebarFooter className="p-4 border-t border-white/[0.08]">
+        <div className="flex items-center gap-2 px-1">
+          <div className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="text-[12px] text-slate-400">System Online</span>
+        </div>
+      </SidebarFooter>
     </Sidebar>
   );
 }
