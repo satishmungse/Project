@@ -8,7 +8,7 @@ export function useProjects() {
     queryFn: async () => {
       const res = await fetch(api.projects.list.path, { credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch projects");
-      return res.json(); // Schema returns z.any() array
+      return res.json();
     },
   });
 }
@@ -40,7 +40,10 @@ export function useCreateProject() {
       if (!res.ok) throw new Error("Failed to create project");
       return res.json();
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [api.projects.list.path] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [api.projects.list.path] });
+      queryClient.invalidateQueries({ queryKey: [api.dashboard.stats.path] });
+    },
   });
 }
 
@@ -61,6 +64,25 @@ export function useUpdateProject() {
     onSuccess: (_, { id }) => {
       queryClient.invalidateQueries({ queryKey: [api.projects.list.path] });
       queryClient.invalidateQueries({ queryKey: [api.projects.get.path, id] });
+      queryClient.invalidateQueries({ queryKey: [api.dashboard.stats.path] });
+    },
+  });
+}
+
+export function useDeleteProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const url = buildUrl(api.projects.delete.path, { id });
+      const res = await fetch(url, {
+        method: api.projects.delete.method,
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to delete project");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [api.projects.list.path] });
+      queryClient.invalidateQueries({ queryKey: [api.dashboard.stats.path] });
     },
   });
 }
