@@ -11,17 +11,19 @@ A comprehensive PMO (Project Management Office) system for tracking infrastructu
 - **Auth**: Replit Auth with role-based access control (RBAC)
 
 ## Core Features
-1. **Dashboard** - Executive overview with RAG status, delay stats, financial impact summary
+1. **Dashboard** - Executive overview with RAG status, delay stats, financial impact summary (Project-wise & Stakeholder-wise tabs)
 2. **Projects** - Full CRUD for infrastructure projects with status/priority/RAG tracking
 3. **Stakeholders** - Directory management with role types (Internal/External/Contractor/Consultant)
 4. **Stage Tracking** - Project stages with SLA monitoring, delay attribution, responsible party
-5. **Financial Impact** - Track delay costs, contractor penalties, recoverable amounts
-6. **Alerts** - SLA breach warnings with severity levels and resolution tracking
-7. **Authentication** - Replit Auth with login/logout flows
-8. **Role-Based Access Control** - 4 roles: Admin, PMO Manager, Project Manager, Viewer
-9. **Admin Panel** - User management with role assignment, activity log viewing
-10. **Activity Logs** - Full audit trail of all mutations (create/update/delete/role changes)
-11. **Comments** - Project-level commenting system for collaboration
+5. **Sub-Tasks** - Per-stage sub-tasks with cost tracking (estimated & actual), assignee, dates, status
+6. **Risk Register** - Project-level risk management with risk types (Rental, Contractor Standby, Penalty, etc.), likelihood/impact matrix, cost-per-day, mitigation plans, and trigger mechanism to record financial impact from delays
+7. **Financial Impact** - Track delay costs, contractor penalties, recoverable amounts
+8. **Alerts** - SLA breach warnings with severity levels and resolution tracking
+9. **Authentication** - Replit Auth with login/logout flows
+10. **Role-Based Access Control** - 4 roles: Admin, PMO Manager, Project Manager, Viewer
+11. **Admin Panel** - User management with role assignment, activity log viewing
+12. **Activity Logs** - Full audit trail of all mutations (create/update/delete/role changes)
+13. **Comments** - Project-level commenting system for collaboration
 
 ## Access Control Roles
 - **admin** - Full access: manage users, assign roles, delete projects/stakeholders
@@ -40,6 +42,8 @@ A comprehensive PMO (Project Management Office) system for tracking infrastructu
 - `stakeholders` - People and organizations involved in projects
 - `projectStakeholders` - Junction table linking stakeholders to projects with SLA config
 - `stages` - Project stages with SLA tracking and delay attribution
+- `subTasks` - Sub-tasks per stage with cost tracking (estimated/actual), assignee, dates
+- `projectRisks` - Risk register entries with type, likelihood, impact, cost/day, triggered cost
 - `alerts` - System alerts for SLA breaches and risks
 - `financialImpacts` - Financial impact records per project/stage
 
@@ -55,6 +59,10 @@ A comprehensive PMO (Project Management Office) system for tracking infrastructu
 - `/api/stages/:id` - Stage updates
 - `/api/alerts` - Alert listing and resolution
 - `/api/projects/:projectId/financial-impacts` - Financial impact records
+- `/api/stages/:stageId/subtasks` - Sub-task CRUD per stage
+- `/api/subtasks/:id` - Sub-task update/delete
+- `/api/projects/:projectId/risks` - Risk register CRUD
+- `/api/risks/:id` - Risk update/delete
 - `/api/admin/users` - Admin: list all users with roles / POST to create new user
 - `/api/admin/users/:id/role` - Admin: assign role to user
 - `/api/activity-logs` - Activity log listing with filters

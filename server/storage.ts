@@ -9,6 +9,8 @@ import {
   userRoles,
   activityLogs,
   comments,
+  subTasks,
+  projectRisks,
   type Project,
   type CreateProjectRequest,
   type UpdateProjectRequest,
@@ -24,6 +26,12 @@ import {
   type CreateAlertRequest,
   type FinancialImpact,
   type CreateFinancialImpactRequest,
+  type SubTask,
+  type CreateSubTaskRequest,
+  type UpdateSubTaskRequest,
+  type ProjectRisk,
+  type CreateProjectRiskRequest,
+  type UpdateProjectRiskRequest,
   type ProjectWithDetails,
   type DashboardStats,
   type UserRole,
@@ -78,6 +86,16 @@ export interface IStorage {
   getProjectComments(projectId: number): Promise<Comment[]>;
   createComment(data: { projectId: number; stageId?: number; userId: string; userName?: string; content: string }): Promise<Comment>;
   deleteComment(id: number): Promise<void>;
+
+  getStageSubTasks(stageId: number): Promise<SubTask[]>;
+  createSubTask(data: CreateSubTaskRequest): Promise<SubTask>;
+  updateSubTask(id: number, updates: UpdateSubTaskRequest): Promise<SubTask>;
+  deleteSubTask(id: number): Promise<void>;
+
+  getProjectRisks(projectId: number): Promise<ProjectRisk[]>;
+  createProjectRisk(data: CreateProjectRiskRequest): Promise<ProjectRisk>;
+  updateProjectRisk(id: number, updates: UpdateProjectRiskRequest): Promise<ProjectRisk>;
+  deleteProjectRisk(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -132,6 +150,15 @@ export class DatabaseStorage implements IStorage {
 
         const alertsList = await db.select().from(alerts).where(eq(alerts.projectId, project.id));
         const impactsList = await db.select().from(financialImpacts).where(eq(financialImpacts.projectId, project.id));
+        const subTasksList = await db.select().from(subTasks).where(eq(subTasks.projectId, project.id));
+        const risksList = await db.select().from(projectRisks).where(eq(projectRisks.projectId, project.id));
+
+        const subTasksByStage = new Map<number, SubTask[]>();
+        subTasksList.forEach(st => {
+          const list = subTasksByStage.get(st.stageId) || [];
+          list.push(st);
+          subTasksByStage.set(st.stageId, list);
+        });
 
         return {
           ...project,
@@ -142,9 +169,11 @@ export class DatabaseStorage implements IStorage {
           stages: stagesList.map(s => ({
             ...s.stages,
             owner: s.stakeholders || undefined,
+            subTasks: subTasksByStage.get(s.stages.id) || [],
           })),
           alerts: alertsList,
           financialImpacts: impactsList,
+          risks: risksList,
         };
       })
     );
@@ -171,6 +200,15 @@ export class DatabaseStorage implements IStorage {
 
     const alertsList = await db.select().from(alerts).where(eq(alerts.projectId, id));
     const impactsList = await db.select().from(financialImpacts).where(eq(financialImpacts.projectId, id));
+    const subTasksList = await db.select().from(subTasks).where(eq(subTasks.projectId, id));
+    const risksList = await db.select().from(projectRisks).where(eq(projectRisks.projectId, id));
+
+    const subTasksByStage = new Map<number, SubTask[]>();
+    subTasksList.forEach(st => {
+      const list = subTasksByStage.get(st.stageId) || [];
+      list.push(st);
+      subTasksByStage.set(st.stageId, list);
+    });
 
     return {
       ...project,
@@ -181,9 +219,11 @@ export class DatabaseStorage implements IStorage {
       stages: stagesList.map(s => ({
         ...s.stages,
         owner: s.stakeholders || undefined,
+        subTasks: subTasksByStage.get(s.stages.id) || [],
       })),
       alerts: alertsList,
       financialImpacts: impactsList,
+      risks: risksList,
     };
   }
 
@@ -432,6 +472,50 @@ export class DatabaseStorage implements IStorage {
 
   async deleteComment(id: number): Promise<void> {
     await db.delete(comments).where(eq(comments.id, id));
+  }
+
+  async getStageSubTasks(stageId: number): Promise<SubTask[]> {
+    return await db.select().from(subTasks).where(eq(subTasks.stageId, stageId)).orderBy(subTasks.createdAt);
+  }
+
+  async createSubTask(data: CreateSubTaskRequest): Promise<SubTask> {
+    const [created] = await db.insert(subTasks).values(data).returning();
+    return created;
+  }
+
+  async updateSubTask(id: number, updates: UpdateSubTaskRequest): Promise<SubTask> {
+    const [updated] = await db
+      .update(subTasks)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(subTasks.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteSubTask(id: number): Promise<void> {
+    await db.delete(subTasks).where(eq(subTasks.id, id));
+  }
+
+  async getProjectRisks(projectId: number): Promise<ProjectRisk[]> {
+    return await db.select().from(projectRisks).where(eq(projectRisks.projectId, projectId)).orderBy(desc(projectRisks.createdAt));
+  }
+
+  async createProjectRisk(data: CreateProjectRiskRequest): Promise<ProjectRisk> {
+    const [created] = await db.insert(projectRisks).values(data).returning();
+    return created;
+  }
+
+  async updateProjectRisk(id: number, updates: UpdateProjectRiskRequest): Promise<ProjectRisk> {
+    const [updated] = await db
+      .update(projectRisks)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(projectRisks.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteProjectRisk(id: number): Promise<void> {
+    await db.delete(projectRisks).where(eq(projectRisks.id, id));
   }
 }
 

@@ -8,11 +8,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { RagBadge, StatusBadge, SeverityBadge } from "@/components/ui-badges";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send } from "lucide-react";
+import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send, ShieldAlert, ListChecks, ChevronDown, ChevronRight } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import type { Comment } from "@shared/schema";
+import type { Comment, SubTask, ProjectRisk } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -73,6 +73,30 @@ const financialImpactSchema = z.object({
   delayDays: z.coerce.number().optional(),
   description: z.string().optional(),
   isRecoverable: z.boolean().optional(),
+});
+
+const subTaskSchema = z.object({
+  name: z.string().min(1, "Task name is required"),
+  description: z.string().optional(),
+  status: z.string().min(1),
+  assignee: z.string().optional(),
+  estimatedCost: z.string().optional(),
+  actualCost: z.string().optional(),
+  plannedStartDate: z.string().optional(),
+  plannedEndDate: z.string().optional(),
+  actualStartDate: z.string().optional(),
+  actualEndDate: z.string().optional(),
+});
+
+const projectRiskSchema = z.object({
+  riskType: z.string().min(1, "Risk type is required"),
+  description: z.string().min(1, "Description is required"),
+  costPerDay: z.string().optional(),
+  estimatedTotalCost: z.string().optional(),
+  likelihood: z.string().min(1),
+  impact: z.string().min(1),
+  status: z.string().min(1),
+  mitigationPlan: z.string().optional(),
 });
 
 export default function ProjectDetails() {
@@ -150,7 +174,7 @@ export default function ProjectDetails() {
 
       <Tabs defaultValue="overview" className="w-full">
         <TabsList className="bg-card border shadow-sm p-1 rounded-xl w-full flex overflow-x-auto justify-start h-auto">
-          {["Overview", "Stakeholders", "Stages & SLAs", "Financial Impact", "Alerts", "Comments"].map(tab => (
+          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Financial Impact", "Alerts", "Comments"].map(tab => (
             <TabsTrigger
               key={tab}
               value={tab.toLowerCase().replace(/ & /g, '-').replace(/ /g, '-')}
@@ -329,6 +353,8 @@ export default function ProjectDetails() {
                           )}
                         </div>
                       )}
+
+                      <SubTasksSection stageId={stage.id} projectId={id} subTasks={stage.subTasks || []} />
                     </div>
 
                     <Dialog open={editStageId === stage.id} onOpenChange={(open) => setEditStageId(open ? stage.id : null)}>
@@ -453,6 +479,10 @@ export default function ProjectDetails() {
               </span>
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="risk-register" className="mt-6">
+          <RiskRegisterSection projectId={id} risks={project.risks || []} />
         </TabsContent>
 
         <TabsContent value="alerts" className="mt-6">
@@ -804,6 +834,577 @@ function FinancialImpactForm({ onSubmit, isPending }: any) {
         </Button>
       </form>
     </Form>
+  );
+}
+
+function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks }: { stageId: number; projectId: number; subTasks: SubTask[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const createSubTask = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", `/api/stages/${stageId}/subtasks`, {
+        ...data,
+        projectId,
+        stageId,
+        estimatedCost: data.estimatedCost || undefined,
+        actualCost: data.actualCost || undefined,
+        plannedStartDate: data.plannedStartDate ? new Date(data.plannedStartDate) : undefined,
+        plannedEndDate: data.plannedEndDate ? new Date(data.plannedEndDate) : undefined,
+        actualStartDate: data.actualStartDate ? new Date(data.actualStartDate) : undefined,
+        actualEndDate: data.actualEndDate ? new Date(data.actualEndDate) : undefined,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      setAddOpen(false);
+      toast({ title: "Sub-task added" });
+    },
+    onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
+  });
+
+  const updateSubTask = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      const res = await apiRequest("PUT", `/api/subtasks/${id}`, {
+        ...data,
+        estimatedCost: data.estimatedCost || undefined,
+        actualCost: data.actualCost || undefined,
+        plannedStartDate: data.plannedStartDate ? new Date(data.plannedStartDate) : undefined,
+        plannedEndDate: data.plannedEndDate ? new Date(data.plannedEndDate) : undefined,
+        actualStartDate: data.actualStartDate ? new Date(data.actualStartDate) : undefined,
+        actualEndDate: data.actualEndDate ? new Date(data.actualEndDate) : undefined,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      setEditId(null);
+      toast({ title: "Sub-task updated" });
+    },
+    onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
+  });
+
+  const deleteSubTask = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/subtasks/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      toast({ title: "Sub-task deleted" });
+    },
+    onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
+  });
+
+  const completedCount = initialSubTasks.filter(t => t.status === "Completed").length;
+  const totalEstimated = initialSubTasks.reduce((sum, t) => sum + parseFloat(t.estimatedCost || "0"), 0);
+  const totalActual = initialSubTasks.reduce((sum, t) => sum + parseFloat(t.actualCost || "0"), 0);
+  const toDateStr = (d: any) => d ? new Date(d).toISOString().split('T')[0] : '';
+
+  return (
+    <div className="mt-4 border-t pt-4">
+      <div className="flex items-center justify-between">
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
+          data-testid={`button-toggle-subtasks-${stageId}`}
+        >
+          {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          <ListChecks className="w-4 h-4" />
+          Sub-Tasks ({completedCount}/{initialSubTasks.length})
+          {totalEstimated > 0 && (
+            <span className="text-xs font-normal ml-2">
+              Est: AED {totalEstimated.toLocaleString()} | Actual: AED {totalActual.toLocaleString()}
+            </span>
+          )}
+        </button>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}>
+          <DialogTrigger asChild>
+            <Button variant="outline" size="sm" data-testid={`button-add-subtask-${stageId}`}>
+              <Plus className="w-3 h-3 mr-1" /> Sub-Task
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl">
+            <DialogHeader><DialogTitle>Add Sub-Task</DialogTitle></DialogHeader>
+            <SubTaskForm
+              onSubmit={(data) => createSubTask.mutate(data)}
+              isPending={createSubTask.isPending}
+            />
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {expanded && (
+        <div className="mt-3 space-y-2">
+          {initialSubTasks.length === 0 && (
+            <p className="text-sm text-muted-foreground text-center py-3 bg-muted/20 rounded-lg">No sub-tasks yet</p>
+          )}
+          {initialSubTasks.map(task => (
+            <div key={task.id} className="flex items-center gap-3 p-3 bg-muted/20 rounded-lg text-sm" data-testid={`card-subtask-${task.id}`}>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-medium">{task.name}</span>
+                  <StatusBadge status={task.status} />
+                  {task.assignee && <span className="text-xs text-muted-foreground">({task.assignee})</span>}
+                </div>
+                {task.description && <p className="text-xs text-muted-foreground mt-1">{task.description}</p>}
+                <div className="flex gap-4 mt-1 text-xs text-muted-foreground">
+                  {task.estimatedCost && <span>Est: AED {Number(task.estimatedCost).toLocaleString()}</span>}
+                  {task.actualCost && <span>Actual: AED {Number(task.actualCost).toLocaleString()}</span>}
+                  {task.plannedStartDate && <span>Start: {format(new Date(task.plannedStartDate), 'MMM dd')}</span>}
+                  {task.plannedEndDate && <span>End: {format(new Date(task.plannedEndDate), 'MMM dd')}</span>}
+                </div>
+              </div>
+              <div className="flex gap-1 shrink-0">
+                <Dialog open={editId === task.id} onOpenChange={(open) => setEditId(open ? task.id : null)}>
+                  <DialogTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-7 w-7" data-testid={`button-edit-subtask-${task.id}`}>
+                      <Pencil className="w-3 h-3" />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl">
+                    <DialogHeader><DialogTitle>Edit Sub-Task</DialogTitle></DialogHeader>
+                    <SubTaskForm
+                      defaultValues={{
+                        name: task.name,
+                        description: task.description || '',
+                        status: task.status,
+                        assignee: task.assignee || '',
+                        estimatedCost: task.estimatedCost || '',
+                        actualCost: task.actualCost || '',
+                        plannedStartDate: toDateStr(task.plannedStartDate),
+                        plannedEndDate: toDateStr(task.plannedEndDate),
+                        actualStartDate: toDateStr(task.actualStartDate),
+                        actualEndDate: toDateStr(task.actualEndDate),
+                      }}
+                      onSubmit={(data) => updateSubTask.mutate({ id: task.id, data })}
+                      isPending={updateSubTask.isPending}
+                      isEdit
+                    />
+                  </DialogContent>
+                </Dialog>
+                <Button variant="ghost" size="icon" className="h-7 w-7" data-testid={`button-delete-subtask-${task.id}`}
+                  onClick={() => { if (confirm("Delete this sub-task?")) deleteSubTask.mutate(task.id); }}>
+                  <Trash2 className="w-3 h-3 text-destructive" />
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SubTaskForm({ onSubmit, isPending, isEdit, defaultValues }: any) {
+  const form = useForm<z.infer<typeof subTaskSchema>>({
+    resolver: zodResolver(subTaskSchema),
+    defaultValues: defaultValues || { status: "Pending" },
+  });
+
+  return (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-2">
+        <FormField control={form.control} name="name" render={({ field }) => (
+          <FormItem><FormLabel>Task Name</FormLabel><FormControl><Input placeholder="e.g. Install network cabling" {...field} /></FormControl><FormMessage /></FormItem>
+        )} />
+        <FormField control={form.control} name="description" render={({ field }) => (
+          <FormItem><FormLabel>Description</FormLabel><FormControl><Textarea placeholder="Details..." {...field} /></FormControl><FormMessage /></FormItem>
+        )} />
+        <div className="grid grid-cols-2 gap-4">
+          <FormField control={form.control} name="status" render={({ field }) => (
+            <FormItem><FormLabel>Status</FormLabel>
+              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                <SelectContent>
+                  <SelectItem value="Pending">Pending</SelectItem>
+                  <SelectItem value="In Progress">In Progress</SelectItem>
+                  <SelectItem value="Completed">Completed</SelectItem>
+                  <SelectItem value="On Hold">On Hold</SelectItem>
+                </SelectContent>
+              </Select><FormMessage />
+            </FormItem>
+          )} />
+          <FormField control={form.control} name="assignee" render={({ field }) => (
+            <FormItem><FormLabel>Assignee</FormLabel><FormControl><Input placeholder="Person responsible" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <FormField control={form.control} name="estimatedCost" render={({ field }) => (
+            <FormItem><FormLabel>Estimated Cost (AED)</FormLabel><FormControl><Input type="number" step="0.01" placeholder="0.00" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+          <FormField control={form.control} name="actualCost" render={({ field }) => (
+            <FormItem><FormLabel>Actual Cost (AED)</FormLabel><FormControl><Input type="number" step="0.01" placeholder="0.00" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <FormField control={form.control} name="plannedStartDate" render={({ field }) => (
+            <FormItem><FormLabel>Planned Start</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+          <FormField control={form.control} name="plannedEndDate" render={({ field }) => (
+            <FormItem><FormLabel>Planned End</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+          <FormField control={form.control} name="actualStartDate" render={({ field }) => (
+            <FormItem><FormLabel>Actual Start</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+          <FormField control={form.control} name="actualEndDate" render={({ field }) => (
+            <FormItem><FormLabel>Actual End</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+        </div>
+        <Button type="submit" className="w-full" disabled={isPending} data-testid="button-save-subtask">
+          {isPending ? "Saving..." : (isEdit ? "Update Sub-Task" : "Add Sub-Task")}
+        </Button>
+      </form>
+    </Form>
+  );
+}
+
+function RiskRegisterSection({ projectId, risks }: { projectId: number; risks: ProjectRisk[] }) {
+  const [addOpen, setAddOpen] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null);
+  const [triggerOpen, setTriggerOpen] = useState<number | null>(null);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const createRisk = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", `/api/projects/${projectId}/risks`, {
+        ...data,
+        projectId,
+        costPerDay: data.costPerDay || undefined,
+        estimatedTotalCost: data.estimatedTotalCost || undefined,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      setAddOpen(false);
+      toast({ title: "Risk added to register" });
+    },
+    onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
+  });
+
+  const updateRisk = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      const res = await apiRequest("PUT", `/api/risks/${id}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      setEditId(null);
+      setTriggerOpen(null);
+      toast({ title: "Risk updated" });
+    },
+    onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
+  });
+
+  const deleteRisk = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/risks/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      toast({ title: "Risk removed" });
+    },
+    onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
+  });
+
+  const totalEstimatedRisk = risks.reduce((sum, r) => sum + parseFloat(r.estimatedTotalCost || "0"), 0);
+  const totalTriggeredCost = risks.reduce((sum, r) => sum + parseFloat(r.triggeredCost || "0"), 0);
+  const openRisks = risks.filter(r => r.status === "Open" || r.status === "Triggered");
+
+  const getLikelihoodColor = (l: string) => {
+    if (l === "High") return "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400";
+    if (l === "Medium") return "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400";
+    return "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400";
+  };
+
+  const toDateStr = (d: any) => d ? new Date(d).toISOString().split('T')[0] : '';
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h2 className="text-lg font-bold flex items-center gap-2">
+          <ShieldAlert className="w-5 h-5" /> Risk Register
+        </h2>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}>
+          <DialogTrigger asChild>
+            <Button size="sm" data-testid="button-add-risk">
+              <Plus className="w-4 h-4 mr-2" /> Add Risk
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl">
+            <DialogHeader><DialogTitle>Add Project Risk</DialogTitle></DialogHeader>
+            <RiskForm
+              onSubmit={(data: any) => createRisk.mutate(data)}
+              isPending={createRisk.isPending}
+            />
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {risks.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-card rounded-xl border p-4 text-center">
+            <p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Open Risks</p>
+            <p className="text-2xl font-bold">{openRisks.length}</p>
+          </div>
+          <div className="bg-card rounded-xl border p-4 text-center">
+            <p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Estimated Exposure</p>
+            <p className="text-2xl font-bold text-amber-600">AED {totalEstimatedRisk.toLocaleString()}</p>
+          </div>
+          <div className="bg-card rounded-xl border p-4 text-center">
+            <p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Triggered Cost</p>
+            <p className="text-2xl font-bold text-red-600">AED {totalTriggeredCost.toLocaleString()}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-3">
+        {risks.map(risk => (
+          <Card key={risk.id} className="rounded-2xl shadow-sm border" data-testid={`card-risk-${risk.id}`}>
+            <CardContent className="p-5">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 flex-wrap mb-2">
+                    <Badge variant="outline" className="font-bold">{risk.riskType}</Badge>
+                    <Badge className={getLikelihoodColor(risk.likelihood)}>
+                      {risk.likelihood} Likelihood
+                    </Badge>
+                    <Badge className={getLikelihoodColor(risk.impact)}>
+                      {risk.impact} Impact
+                    </Badge>
+                    <Badge variant={risk.status === "Mitigated" ? "default" : risk.status === "Triggered" ? "destructive" : "secondary"}>
+                      {risk.status}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-foreground">{risk.description}</p>
+                  <div className="flex gap-4 mt-2 text-xs text-muted-foreground">
+                    {risk.costPerDay && <span>AED {Number(risk.costPerDay).toLocaleString()}/day</span>}
+                    {risk.estimatedTotalCost && <span>Est. Total: AED {Number(risk.estimatedTotalCost).toLocaleString()}</span>}
+                    {(risk.triggeredDays || 0) > 0 && (
+                      <span className="text-red-600 font-medium">
+                        Triggered: {risk.triggeredDays} days = AED {Number(risk.triggeredCost || 0).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                  {risk.mitigationPlan && (
+                    <div className="mt-2 p-2 bg-blue-50 dark:bg-blue-950/20 rounded-lg border border-blue-200 dark:border-blue-900/50">
+                      <p className="text-xs font-semibold text-blue-600 uppercase mb-1">Mitigation Plan</p>
+                      <p className="text-xs text-blue-800 dark:text-blue-300">{risk.mitigationPlan}</p>
+                    </div>
+                  )}
+                </div>
+                <div className="flex gap-1 shrink-0">
+                  {(risk.status === "Open" || risk.status === "Triggered") && risk.costPerDay && (
+                    <Dialog open={triggerOpen === risk.id} onOpenChange={(open) => setTriggerOpen(open ? risk.id : null)}>
+                      <DialogTrigger asChild>
+                        <Button variant="outline" size="sm" className="text-red-600 border-red-200" data-testid={`button-trigger-risk-${risk.id}`}>
+                          <DollarSign className="w-3 h-3 mr-1" /> Record Impact
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="max-w-md rounded-2xl">
+                        <DialogHeader><DialogTitle>Record Financial Impact from Risk</DialogTitle></DialogHeader>
+                        <TriggerRiskForm
+                          risk={risk}
+                          onSubmit={(days: number) => {
+                            const cost = days * parseFloat(risk.costPerDay || "0");
+                            const prevDays = risk.triggeredDays || 0;
+                            const prevCost = parseFloat(risk.triggeredCost || "0");
+                            updateRisk.mutate({
+                              id: risk.id,
+                              data: {
+                                status: "Triggered",
+                                triggeredDays: prevDays + days,
+                                triggeredCost: String(prevCost + cost),
+                              },
+                            });
+                          }}
+                          isPending={updateRisk.isPending}
+                        />
+                      </DialogContent>
+                    </Dialog>
+                  )}
+                  <Dialog open={editId === risk.id} onOpenChange={(open) => setEditId(open ? risk.id : null)}>
+                    <DialogTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" data-testid={`button-edit-risk-${risk.id}`}>
+                        <Pencil className="w-3 h-3" />
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl">
+                      <DialogHeader><DialogTitle>Edit Risk</DialogTitle></DialogHeader>
+                      <RiskForm
+                        defaultValues={{
+                          riskType: risk.riskType,
+                          description: risk.description,
+                          costPerDay: risk.costPerDay || '',
+                          estimatedTotalCost: risk.estimatedTotalCost || '',
+                          likelihood: risk.likelihood,
+                          impact: risk.impact,
+                          status: risk.status,
+                          mitigationPlan: risk.mitigationPlan || '',
+                        }}
+                        onSubmit={(data: any) => updateRisk.mutate({ id: risk.id, data })}
+                        isPending={updateRisk.isPending}
+                        isEdit
+                      />
+                    </DialogContent>
+                  </Dialog>
+                  <Button variant="ghost" size="icon" className="h-8 w-8" data-testid={`button-delete-risk-${risk.id}`}
+                    onClick={() => { if (confirm("Remove this risk?")) deleteRisk.mutate(risk.id); }}>
+                    <Trash2 className="w-3 h-3 text-destructive" />
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+
+        {risks.length === 0 && (
+          <div className="p-8 text-center text-muted-foreground bg-accent/20 rounded-2xl border border-dashed">
+            No risks registered. Click "Add Risk" to define project risks like rental costs, contractor standby, penalties, etc.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RiskForm({ onSubmit, isPending, isEdit, defaultValues }: any) {
+  const form = useForm<z.infer<typeof projectRiskSchema>>({
+    resolver: zodResolver(projectRiskSchema),
+    defaultValues: defaultValues || { likelihood: "Medium", impact: "Medium", status: "Open" },
+  });
+
+  return (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-2">
+        <FormField control={form.control} name="riskType" render={({ field }) => (
+          <FormItem><FormLabel>Risk Type</FormLabel>
+            <Select onValueChange={field.onChange} value={field.value}>
+              <FormControl><SelectTrigger><SelectValue placeholder="Select risk type..." /></SelectTrigger></FormControl>
+              <SelectContent>
+                <SelectItem value="Rental / Lease Cost">Rental / Lease Cost</SelectItem>
+                <SelectItem value="Contractor Standby">Contractor Standby</SelectItem>
+                <SelectItem value="Equipment Idle Cost">Equipment Idle Cost</SelectItem>
+                <SelectItem value="Penalty / LD Risk">Penalty / LD Risk</SelectItem>
+                <SelectItem value="Resource Escalation">Resource Escalation</SelectItem>
+                <SelectItem value="Material Price Escalation">Material Price Escalation</SelectItem>
+                <SelectItem value="Permit / Authority Delay">Permit / Authority Delay</SelectItem>
+                <SelectItem value="Revenue Loss">Revenue Loss</SelectItem>
+                <SelectItem value="Insurance / Warranty Gap">Insurance / Warranty Gap</SelectItem>
+                <SelectItem value="Other">Other</SelectItem>
+              </SelectContent>
+            </Select><FormMessage />
+          </FormItem>
+        )} />
+        <FormField control={form.control} name="description" render={({ field }) => (
+          <FormItem><FormLabel>Description</FormLabel><FormControl><Textarea placeholder="Describe the risk and its context..." {...field} /></FormControl><FormMessage /></FormItem>
+        )} />
+        <div className="grid grid-cols-2 gap-4">
+          <FormField control={form.control} name="costPerDay" render={({ field }) => (
+            <FormItem><FormLabel>Cost Per Day (AED)</FormLabel><FormControl><Input type="number" step="0.01" placeholder="e.g. 5000" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+          <FormField control={form.control} name="estimatedTotalCost" render={({ field }) => (
+            <FormItem><FormLabel>Estimated Total (AED)</FormLabel><FormControl><Input type="number" step="0.01" placeholder="e.g. 150000" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+        </div>
+        <div className="grid grid-cols-3 gap-4">
+          <FormField control={form.control} name="likelihood" render={({ field }) => (
+            <FormItem><FormLabel>Likelihood</FormLabel>
+              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                <SelectContent>
+                  <SelectItem value="Low">Low</SelectItem>
+                  <SelectItem value="Medium">Medium</SelectItem>
+                  <SelectItem value="High">High</SelectItem>
+                </SelectContent>
+              </Select><FormMessage />
+            </FormItem>
+          )} />
+          <FormField control={form.control} name="impact" render={({ field }) => (
+            <FormItem><FormLabel>Impact</FormLabel>
+              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                <SelectContent>
+                  <SelectItem value="Low">Low</SelectItem>
+                  <SelectItem value="Medium">Medium</SelectItem>
+                  <SelectItem value="High">High</SelectItem>
+                </SelectContent>
+              </Select><FormMessage />
+            </FormItem>
+          )} />
+          <FormField control={form.control} name="status" render={({ field }) => (
+            <FormItem><FormLabel>Status</FormLabel>
+              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                <SelectContent>
+                  <SelectItem value="Open">Open</SelectItem>
+                  <SelectItem value="Triggered">Triggered</SelectItem>
+                  <SelectItem value="Mitigated">Mitigated</SelectItem>
+                  <SelectItem value="Closed">Closed</SelectItem>
+                </SelectContent>
+              </Select><FormMessage />
+            </FormItem>
+          )} />
+        </div>
+        <FormField control={form.control} name="mitigationPlan" render={({ field }) => (
+          <FormItem><FormLabel>Mitigation Plan</FormLabel><FormControl><Textarea placeholder="How will you mitigate this risk?" {...field} /></FormControl><FormMessage /></FormItem>
+        )} />
+        <Button type="submit" className="w-full" disabled={isPending} data-testid="button-save-risk">
+          {isPending ? "Saving..." : (isEdit ? "Update Risk" : "Add Risk")}
+        </Button>
+      </form>
+    </Form>
+  );
+}
+
+function TriggerRiskForm({ risk, onSubmit, isPending }: { risk: ProjectRisk; onSubmit: (days: number) => void; isPending: boolean }) {
+  const [days, setDays] = useState(1);
+  const costPerDay = parseFloat(risk.costPerDay || "0");
+  const totalCost = days * costPerDay;
+
+  return (
+    <div className="space-y-4 py-2">
+      <div className="bg-muted/30 p-4 rounded-xl">
+        <p className="text-sm font-medium">{risk.riskType}</p>
+        <p className="text-xs text-muted-foreground mt-1">{risk.description}</p>
+        <p className="text-sm mt-2">Rate: <span className="font-bold">AED {costPerDay.toLocaleString()}/day</span></p>
+        {(risk.triggeredDays || 0) > 0 && (
+          <p className="text-xs text-red-600 mt-1">
+            Previously triggered: {risk.triggeredDays} days (AED {Number(risk.triggeredCost || 0).toLocaleString()})
+          </p>
+        )}
+      </div>
+      <div>
+        <label className="text-sm font-medium">Delay Days to Add</label>
+        <Input
+          type="number"
+          min={1}
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+          className="mt-1"
+          data-testid="input-trigger-days"
+        />
+      </div>
+      <div className="bg-red-50 dark:bg-red-950/20 p-4 rounded-xl border border-red-200 dark:border-red-900/50">
+        <p className="text-sm text-red-600 font-medium">Additional Financial Impact</p>
+        <p className="text-2xl font-bold text-red-700 dark:text-red-400">AED {totalCost.toLocaleString()}</p>
+        <p className="text-xs text-red-500 mt-1">{days} days × AED {costPerDay.toLocaleString()}/day</p>
+      </div>
+      <Button
+        className="w-full"
+        variant="destructive"
+        onClick={() => onSubmit(days)}
+        disabled={isPending || days < 1}
+        data-testid="button-confirm-trigger"
+      >
+        {isPending ? "Recording..." : "Confirm & Record Impact"}
+      </Button>
+    </div>
   );
 }
 

@@ -122,12 +122,49 @@ export const financialImpacts = pgTable("financial_impacts", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const subTasks = pgTable("sub_tasks", {
+  id: serial("id").primaryKey(),
+  stageId: integer("stage_id").notNull().references(() => stages.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  status: text("status").notNull().default("Pending"),
+  assignee: text("assignee"),
+  estimatedCost: decimal("estimated_cost", { precision: 15, scale: 2 }),
+  actualCost: decimal("actual_cost", { precision: 15, scale: 2 }),
+  plannedStartDate: timestamp("planned_start_date"),
+  plannedEndDate: timestamp("planned_end_date"),
+  actualStartDate: timestamp("actual_start_date"),
+  actualEndDate: timestamp("actual_end_date"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const projectRisks = pgTable("project_risks", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  riskType: text("risk_type").notNull(),
+  description: text("description").notNull(),
+  costPerDay: decimal("cost_per_day", { precision: 15, scale: 2 }),
+  estimatedTotalCost: decimal("estimated_total_cost", { precision: 15, scale: 2 }),
+  likelihood: text("likelihood").notNull().default("Medium"),
+  impact: text("impact").notNull().default("Medium"),
+  status: text("status").notNull().default("Open"),
+  mitigationPlan: text("mitigation_plan"),
+  triggeredDays: integer("triggered_days").default(0),
+  triggeredCost: decimal("triggered_cost", { precision: 15, scale: 2 }).default("0"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const projectsRelations = relations(projects, ({ many }) => ({
   stakeholders: many(projectStakeholders),
   stages: many(stages),
   alerts: many(alerts),
   financialImpacts: many(financialImpacts),
   comments: many(comments),
+  risks: many(projectRisks),
+  subTasks: many(subTasks),
 }));
 
 export const stakeholdersRelations = relations(stakeholders, ({ many }) => ({
@@ -146,6 +183,16 @@ export const stagesRelations = relations(stages, ({ one, many }) => ({
   alerts: many(alerts),
   financialImpacts: many(financialImpacts),
   comments: many(comments),
+  subTasks: many(subTasks),
+}));
+
+export const subTasksRelations = relations(subTasks, ({ one }) => ({
+  stage: one(stages, { fields: [subTasks.stageId], references: [stages.id] }),
+  project: one(projects, { fields: [subTasks.projectId], references: [projects.id] }),
+}));
+
+export const projectRisksRelations = relations(projectRisks, ({ one }) => ({
+  project: one(projects, { fields: [projectRisks.projectId], references: [projects.id] }),
 }));
 
 export const alertsRelations = relations(alerts, ({ one }) => ({
@@ -170,6 +217,8 @@ export const insertStageSchema = createInsertSchema(stages).omit({ id: true, cre
 export const insertAlertSchema = createInsertSchema(alerts).omit({ id: true, createdAt: true });
 export const insertFinancialImpactSchema = createInsertSchema(financialImpacts).omit({ id: true, createdAt: true });
 export const insertCommentSchema = createInsertSchema(comments).omit({ id: true, createdAt: true, userId: true, userName: true });
+export const insertSubTaskSchema = createInsertSchema(subTasks).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertProjectRiskSchema = createInsertSchema(projectRisks).omit({ id: true, createdAt: true, updatedAt: true, triggeredDays: true, triggeredCost: true });
 
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = z.infer<typeof insertProjectSchema>;
@@ -201,15 +250,31 @@ export type CreateFinancialImpactRequest = InsertFinancialImpact;
 export type Comment = typeof comments.$inferSelect;
 export type InsertComment = z.infer<typeof insertCommentSchema>;
 
+export type SubTask = typeof subTasks.$inferSelect;
+export type InsertSubTask = z.infer<typeof insertSubTaskSchema>;
+export type CreateSubTaskRequest = InsertSubTask;
+export type UpdateSubTaskRequest = Partial<InsertSubTask>;
+
+export type ProjectRisk = typeof projectRisks.$inferSelect;
+export type InsertProjectRisk = z.infer<typeof insertProjectRiskSchema>;
+export type CreateProjectRiskRequest = InsertProjectRisk;
+export type UpdateProjectRiskRequest = Partial<InsertProjectRisk>;
+
 export type UserRole = typeof userRoles.$inferSelect;
 export type ActivityLog = typeof activityLogs.$inferSelect;
 
+export interface StageWithDetails extends Stage {
+  owner?: Stakeholder;
+  subTasks?: SubTask[];
+}
+
 export interface ProjectWithDetails extends Project {
   stakeholders?: (ProjectStakeholder & { stakeholder: Stakeholder })[];
-  stages?: (Stage & { owner?: Stakeholder })[];
+  stages?: StageWithDetails[];
   alerts?: Alert[];
   financialImpacts?: FinancialImpact[];
   comments?: Comment[];
+  risks?: ProjectRisk[];
 }
 
 export interface DashboardStats {

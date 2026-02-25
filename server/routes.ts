@@ -444,6 +444,94 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/stages/:stageId/subtasks", async (req, res) => {
+    try {
+      const subTasks = await storage.getStageSubTasks(Number(req.params.stageId));
+      res.json(subTasks);
+    } catch (error) {
+      console.error("Error fetching sub-tasks:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/stages/:stageId/subtasks", isAuthenticated, canEdit, async (req, res) => {
+    try {
+      const stageId = Number(req.params.stageId);
+      const subTask = await storage.createSubTask({ ...req.body, stageId });
+      res.status(201).json(subTask);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      console.error("Error creating sub-task:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/subtasks/:id", isAuthenticated, canEdit, async (req, res) => {
+    try {
+      const subTask = await storage.updateSubTask(Number(req.params.id), req.body);
+      res.json(subTask);
+    } catch (error) {
+      console.error("Error updating sub-task:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/subtasks/:id", isAuthenticated, canEdit, async (req, res) => {
+    try {
+      await storage.deleteSubTask(Number(req.params.id));
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting sub-task:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/projects/:projectId/risks", async (req, res) => {
+    try {
+      const risks = await storage.getProjectRisks(Number(req.params.projectId));
+      res.json(risks);
+    } catch (error) {
+      console.error("Error fetching project risks:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/projects/:projectId/risks", isAuthenticated, canEdit, async (req, res) => {
+    try {
+      const projectId = Number(req.params.projectId);
+      const risk = await storage.createProjectRisk({ ...req.body, projectId });
+      res.status(201).json(risk);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      console.error("Error creating project risk:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/risks/:id", isAuthenticated, canEdit, async (req, res) => {
+    try {
+      const risk = await storage.updateProjectRisk(Number(req.params.id), req.body);
+      res.json(risk);
+    } catch (error) {
+      console.error("Error updating project risk:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/risks/:id", isAuthenticated, canEdit, async (req, res) => {
+    try {
+      await storage.deleteProjectRisk(Number(req.params.id));
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting project risk:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/me/role", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub;
@@ -681,6 +769,41 @@ async function seedDatabase() {
       totalCost: "50000",
       description: "Potential LD penalty if project completion is delayed beyond June 30",
       isRecoverable: true,
+    });
+
+    await storage.createProjectRisk({
+      projectId: project1.id,
+      riskType: "Rental / Lease Cost",
+      description: "Current office lease at Business Bay expires June 30. Any delay beyond project completion extends monthly rent of AED 45,000",
+      costPerDay: "1500",
+      estimatedTotalCost: "135000",
+      likelihood: "High",
+      impact: "High",
+      status: "Open",
+      mitigationPlan: "Negotiate month-to-month extension clause with landlord at 10% premium",
+    });
+
+    await storage.createProjectRisk({
+      projectId: project1.id,
+      riskType: "Contractor Standby",
+      description: "Main contractor charges standby fees if project milestones are delayed beyond agreed schedule",
+      costPerDay: "5000",
+      estimatedTotalCost: "75000",
+      likelihood: "Medium",
+      impact: "High",
+      status: "Open",
+      mitigationPlan: "Include buffer in milestone schedule and pre-negotiate standby rate caps",
+    });
+
+    await storage.createProjectRisk({
+      projectId: project1.id,
+      riskType: "Penalty / LD Risk",
+      description: "Liquidated damages clause in lease agreement triggers if office not vacated by deadline",
+      costPerDay: "3000",
+      estimatedTotalCost: "90000",
+      likelihood: "Low",
+      impact: "High",
+      status: "Open",
     });
 
     console.log("Database seeded successfully!");
