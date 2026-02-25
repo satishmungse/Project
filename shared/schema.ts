@@ -208,6 +208,18 @@ export const projectTemplates = pgTable("project_templates", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const projectAttachments = pgTable("project_attachments", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  fileName: text("file_name").notNull(),
+  originalName: text("original_name").notNull(),
+  mimeType: text("mime_type"),
+  fileSize: integer("file_size"),
+  uploadedBy: varchar("uploaded_by"),
+  uploadedByName: text("uploaded_by_name"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const projectsRelations = relations(projects, ({ many }) => ({
   stakeholders: many(projectStakeholders),
   stages: many(stages),
@@ -327,6 +339,8 @@ export type InsertNotification = z.infer<typeof insertNotificationSchema>;
 
 export type ProjectTemplate = typeof projectTemplates.$inferSelect;
 export type InsertProjectTemplate = z.infer<typeof insertProjectTemplateSchema>;
+
+export type ProjectAttachment = typeof projectAttachments.$inferSelect;
 
 export type UserRole = typeof userRoles.$inferSelect;
 export type ActivityLog = typeof activityLogs.$inferSelect;

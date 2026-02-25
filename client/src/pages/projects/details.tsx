@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useParams, Link, useLocation } from "wouter";
 import { useProject, useUpdateProject, useDeleteProject } from "@/hooks/use-projects";
 import { useStakeholders, useAddProjectStakeholder, useRemoveProjectStakeholder } from "@/hooks/use-stakeholders";
@@ -8,11 +8,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { RagBadge, StatusBadge, SeverityBadge } from "@/components/ui-badges";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send, ShieldAlert, ListChecks, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send, ShieldAlert, ListChecks, ChevronDown, ChevronRight, Upload, Download, Paperclip, File } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import type { Comment, SubTask, ProjectRisk, ContractorPenalty } from "@shared/schema";
+import type { Comment, SubTask, ProjectRisk, ContractorPenalty, ProjectAttachment } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -189,7 +189,7 @@ export default function ProjectDetails() {
 
       <Tabs defaultValue="overview" className="w-full">
         <TabsList className="bg-card border shadow-sm p-1 rounded-xl w-full flex overflow-x-auto justify-start h-auto">
-          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Alerts", "Comments"].map(tab => (
+          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Attachments", "Alerts", "Comments"].map(tab => (
             <TabsTrigger
               key={tab}
               value={tab.toLowerCase().replace(/ & /g, '-').replace(/ /g, '-')}
@@ -520,6 +520,10 @@ export default function ProjectDetails() {
 
         <TabsContent value="penalties" className="mt-6">
           <PenaltyLedgerSection projectId={id} penalties={project.contractorPenalties || []} />
+        </TabsContent>
+
+        <TabsContent value="attachments" className="mt-6 space-y-4">
+          <AttachmentsSection projectId={id} />
         </TabsContent>
 
         <TabsContent value="alerts" className="mt-6">
@@ -1898,6 +1902,144 @@ function PenaltyLedgerSection({ projectId, penalties }: { projectId: number; pen
           </Dialog>
         );
       })()}
+    </div>
+  );
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getFileIcon(mimeType: string | null) {
+  if (!mimeType) return <File className="w-5 h-5" />;
+  if (mimeType.startsWith("image/")) return <File className="w-5 h-5 text-blue-500" />;
+  if (mimeType.includes("pdf")) return <FileText className="w-5 h-5 text-red-500" />;
+  if (mimeType.includes("spreadsheet") || mimeType.includes("excel") || mimeType.includes("csv")) return <FileText className="w-5 h-5 text-emerald-500" />;
+  if (mimeType.includes("word") || mimeType.includes("document")) return <FileText className="w-5 h-5 text-blue-600" />;
+  return <File className="w-5 h-5 text-muted-foreground" />;
+}
+
+function AttachmentsSection({ projectId }: { projectId: number }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const { data: attachments, isLoading } = useQuery<ProjectAttachment[]>({
+    queryKey: ["/api/projects", projectId, "attachments"],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${projectId}/attachments`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch attachments");
+      return res.json();
+    },
+  });
+
+  const handleUpload = async (file: globalThis.File) => {
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`/api/projects/${projectId}/attachments`, {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || "Upload failed");
+      }
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "attachments"] });
+      toast({ title: "File uploaded", description: `"${file.name}" has been attached.` });
+    } catch (err: any) {
+      toast({ title: "Upload failed", description: err.message, variant: "destructive" });
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/attachments/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "attachments"] });
+      toast({ title: "Attachment deleted" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Delete failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h2 className="text-lg font-bold">Attachments</h2>
+        <div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            data-testid="input-upload-file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) handleUpload(file);
+            }}
+          />
+          <Button size="sm" onClick={() => fileInputRef.current?.click()} disabled={uploading} data-testid="button-upload-attachment">
+            <Upload className="w-4 h-4 mr-2" />
+            {uploading ? "Uploading..." : "Upload File"}
+          </Button>
+        </div>
+      </div>
+
+      <Card className="rounded-2xl shadow-sm border">
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="p-8 space-y-3">
+              {[1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full" />)}
+            </div>
+          ) : !attachments || attachments.length === 0 ? (
+            <div className="p-12 text-center text-muted-foreground">
+              <Paperclip className="w-10 h-10 mx-auto mb-3 opacity-30" />
+              <p className="font-medium">No attachments yet</p>
+              <p className="text-sm mt-1">Upload documents, drawings, or other files related to this project.</p>
+            </div>
+          ) : (
+            <div className="divide-y">
+              {attachments.map((att) => (
+                <div key={att.id} className="flex items-center gap-4 px-5 py-3 hover:bg-muted/30 transition-colors" data-testid={`attachment-row-${att.id}`}>
+                  <div className="p-2 bg-muted rounded-lg">
+                    {getFileIcon(att.mimeType)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-foreground truncate" data-testid={`text-attachment-name-${att.id}`}>{att.originalName}</p>
+                    <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
+                      {att.fileSize && <span>{formatFileSize(att.fileSize)}</span>}
+                      {att.uploadedByName && <span>by {att.uploadedByName}</span>}
+                      {att.createdAt && <span>{format(new Date(att.createdAt), "MMM dd, yyyy HH:mm")}</span>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="icon" asChild data-testid={`button-download-${att.id}`}>
+                      <a href={`/api/attachments/${att.id}/download`} target="_blank" rel="noopener noreferrer" title="Download">
+                        <Download className="w-4 h-4" />
+                      </a>
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={() => deleteMutation.mutate(att.id)} disabled={deleteMutation.isPending} data-testid={`button-delete-attachment-${att.id}`} title="Delete">
+                      <Trash2 className="w-4 h-4 text-red-500" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <p className="text-xs text-muted-foreground">Maximum file size: 25 MB. Supported: PDF, documents, spreadsheets, images, and more.</p>
     </div>
   );
 }

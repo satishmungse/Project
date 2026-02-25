@@ -56,6 +56,7 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `contractorPenalties` - Penalty ledger: accrued, certified, recovered, waived amounts per contractor
 - `notifications` - In-app notifications with type, read status, link
 - `projectTemplates` - Reusable project templates with stage definitions (JSON)
+- `projectAttachments` - File attachments per project (fileName, originalName, mimeType, fileSize, uploadedBy)
 
 ## API Routes
 - `/api/auth/user` - Current authenticated user

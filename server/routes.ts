@@ -8,10 +8,23 @@ import type { AppRole } from "@shared/schema";
 import { runSlaCheck } from "./sla-engine";
 import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis } from "./ai-service";
 import { users } from "@shared/models/auth";
-import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks } from "@shared/schema";
+import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectAttachments } from "@shared/schema";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+
+const uploadDir = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, uploadDir),
+    filename: (_req, file, cb) => cb(null, `${Date.now()}-${file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_')}`),
+  }),
+  limits: { fileSize: 25 * 1024 * 1024 },
+});
 
 function getUserInfo(req: any): { userId: string; userName: string } {
   const userId = req.user?.id || "unknown";
@@ -565,6 +578,71 @@ export async function registerRoutes(
     } catch (err) {
       console.error("Error importing projects:", err);
       res.status(500).json({ message: "Failed to import projects" });
+    }
+  });
+
+  app.get("/api/projects/:projectId/attachments", isAuthenticated, async (req: any, res) => {
+    try {
+      const projectId = Number(req.params.projectId);
+      const attachments = await db.select().from(projectAttachments).where(eq(projectAttachments.projectId, projectId)).orderBy(projectAttachments.createdAt);
+      res.json(attachments);
+    } catch (err) {
+      console.error("Error fetching attachments:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/projects/:projectId/attachments", isAuthenticated, canEdit, upload.single("file"), async (req: any, res) => {
+    try {
+      const projectId = Number(req.params.projectId);
+      const file = req.file;
+      if (!file) return res.status(400).json({ message: "No file uploaded" });
+      const { userId, userName } = getUserInfo(req);
+      const [attachment] = await db.insert(projectAttachments).values({
+        projectId,
+        fileName: file.filename,
+        originalName: file.originalname,
+        mimeType: file.mimetype,
+        fileSize: file.size,
+        uploadedBy: userId,
+        uploadedByName: userName,
+      }).returning();
+      await storage.createActivityLog({ userId, userName, action: "upload_file", entityType: "project", entityId: projectId, details: `Uploaded "${file.originalname}"` });
+      res.status(201).json(attachment);
+    } catch (err) {
+      console.error("Error uploading attachment:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/attachments/:id/download", isAuthenticated, async (req: any, res) => {
+    try {
+      const [attachment] = await db.select().from(projectAttachments).where(eq(projectAttachments.id, Number(req.params.id)));
+      if (!attachment) return res.status(404).json({ message: "Attachment not found" });
+      const filePath = path.join(uploadDir, attachment.fileName);
+      if (!fs.existsSync(filePath)) return res.status(404).json({ message: "File not found on server" });
+      res.setHeader("Content-Disposition", `attachment; filename="${attachment.originalName}"`);
+      if (attachment.mimeType) res.setHeader("Content-Type", attachment.mimeType);
+      res.sendFile(filePath);
+    } catch (err) {
+      console.error("Error downloading attachment:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/attachments/:id", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      const [attachment] = await db.select().from(projectAttachments).where(eq(projectAttachments.id, Number(req.params.id)));
+      if (!attachment) return res.status(404).json({ message: "Attachment not found" });
+      const filePath = path.join(uploadDir, attachment.fileName);
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      await db.delete(projectAttachments).where(eq(projectAttachments.id, attachment.id));
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "delete_file", entityType: "project", entityId: attachment.projectId, details: `Deleted "${attachment.originalName}"` });
+      res.json({ message: "Attachment deleted" });
+    } catch (err) {
+      console.error("Error deleting attachment:", err);
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 
