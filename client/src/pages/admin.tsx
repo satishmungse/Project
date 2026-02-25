@@ -13,7 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User } from "lucide-react";
+import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X } from "lucide-react";
 import { format } from "date-fns";
 import type { UserWithRole, AppRole, ActivityLog } from "@shared/schema";
 
@@ -54,6 +54,10 @@ export default function Admin() {
             <Users className="w-4 h-4 mr-2" />
             Users
           </TabsTrigger>
+          <TabsTrigger value="access" data-testid="tab-access">
+            <Lock className="w-4 h-4 mr-2" />
+            Access Control
+          </TabsTrigger>
           <TabsTrigger value="activity" data-testid="tab-activity">
             <Activity className="w-4 h-4 mr-2" />
             Activity Logs
@@ -63,11 +67,177 @@ export default function Admin() {
         <TabsContent value="users" className="mt-6">
           <UserManagement />
         </TabsContent>
+        <TabsContent value="access" className="mt-6">
+          <AccessControlMatrix />
+        </TabsContent>
         <TabsContent value="activity" className="mt-6">
           <ActivityLogs />
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+const ACCESS_MATRIX = [
+  {
+    category: "Projects",
+    permissions: [
+      { action: "View all projects & details", admin: true, pmo_manager: true, project_manager: true, viewer: true },
+      { action: "Create new projects", admin: true, pmo_manager: true, project_manager: true, viewer: false },
+      { action: "Edit project details", admin: true, pmo_manager: true, project_manager: true, viewer: false },
+      { action: "Delete projects", admin: true, pmo_manager: false, project_manager: false, viewer: false },
+    ],
+  },
+  {
+    category: "Stages & SLA",
+    permissions: [
+      { action: "View project stages", admin: true, pmo_manager: true, project_manager: true, viewer: true },
+      { action: "Add / edit stages", admin: true, pmo_manager: true, project_manager: true, viewer: false },
+      { action: "Delete stages", admin: true, pmo_manager: true, project_manager: true, viewer: false },
+      { action: "Record delay attribution", admin: true, pmo_manager: true, project_manager: true, viewer: false },
+    ],
+  },
+  {
+    category: "Stakeholders",
+    permissions: [
+      { action: "View stakeholders", admin: true, pmo_manager: true, project_manager: true, viewer: true },
+      { action: "Create / edit stakeholders", admin: true, pmo_manager: true, project_manager: true, viewer: false },
+      { action: "Delete stakeholders", admin: true, pmo_manager: false, project_manager: false, viewer: false },
+      { action: "Assign to projects", admin: true, pmo_manager: true, project_manager: true, viewer: false },
+    ],
+  },
+  {
+    category: "Financial Impacts",
+    permissions: [
+      { action: "View financial data", admin: true, pmo_manager: true, project_manager: true, viewer: true },
+      { action: "Add financial impacts", admin: true, pmo_manager: true, project_manager: true, viewer: false },
+    ],
+  },
+  {
+    category: "Alerts",
+    permissions: [
+      { action: "View alerts", admin: true, pmo_manager: true, project_manager: true, viewer: true },
+      { action: "Resolve alerts", admin: true, pmo_manager: true, project_manager: true, viewer: false },
+    ],
+  },
+  {
+    category: "Comments",
+    permissions: [
+      { action: "View comments", admin: true, pmo_manager: true, project_manager: true, viewer: true },
+      { action: "Add comments", admin: true, pmo_manager: true, project_manager: true, viewer: true },
+      { action: "Delete any comment", admin: true, pmo_manager: false, project_manager: false, viewer: false },
+    ],
+  },
+  {
+    category: "Administration",
+    permissions: [
+      { action: "View admin panel", admin: true, pmo_manager: true, project_manager: false, viewer: false },
+      { action: "Add users", admin: true, pmo_manager: false, project_manager: false, viewer: false },
+      { action: "Assign / change roles", admin: true, pmo_manager: false, project_manager: false, viewer: false },
+      { action: "View activity logs", admin: true, pmo_manager: true, project_manager: false, viewer: false },
+    ],
+  },
+];
+
+function PermissionIcon({ allowed }: { allowed: boolean }) {
+  return allowed ? (
+    <Check className="w-4 h-4 text-emerald-600 mx-auto" />
+  ) : (
+    <X className="w-4 h-4 text-red-400 mx-auto" />
+  );
+}
+
+function AccessControlMatrix() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="font-display flex items-center gap-2 text-foreground">
+          <Lock className="w-5 h-5 text-primary" />
+          Role-Based Access Control
+        </CardTitle>
+        <CardDescription>
+          Overview of permissions for each role. The first user to sign in is automatically assigned the Admin role. New users default to Viewer.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-foreground font-semibold min-w-[240px]">Permission</TableHead>
+                <TableHead className="text-center font-semibold">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-red-100 text-red-800 border-red-200">Admin</span>
+                </TableHead>
+                <TableHead className="text-center font-semibold">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-blue-100 text-blue-800 border-blue-200">PMO Manager</span>
+                </TableHead>
+                <TableHead className="text-center font-semibold">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-emerald-100 text-emerald-800 border-emerald-200">Project Manager</span>
+                </TableHead>
+                <TableHead className="text-center font-semibold">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-slate-100 text-slate-600 border-slate-200">Viewer</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {ACCESS_MATRIX.map((section) => (
+                <>
+                  <TableRow key={`cat-${section.category}`} className="bg-muted/50">
+                    <TableCell colSpan={5} className="font-semibold text-foreground text-sm py-2">
+                      {section.category}
+                    </TableCell>
+                  </TableRow>
+                  {section.permissions.map((perm) => (
+                    <TableRow key={perm.action} data-testid={`row-perm-${perm.action.replace(/\s/g, '-').toLowerCase()}`}>
+                      <TableCell className="text-sm text-foreground pl-6">{perm.action}</TableCell>
+                      <TableCell className="text-center"><PermissionIcon allowed={perm.admin} /></TableCell>
+                      <TableCell className="text-center"><PermissionIcon allowed={perm.pmo_manager} /></TableCell>
+                      <TableCell className="text-center"><PermissionIcon allowed={perm.project_manager} /></TableCell>
+                      <TableCell className="text-center"><PermissionIcon allowed={perm.viewer} /></TableCell>
+                    </TableRow>
+                  ))}
+                </>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+
+        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-lg border p-4 bg-muted/30">
+            <h4 className="font-semibold text-foreground text-sm mb-2">Role Descriptions</h4>
+            <ul className="space-y-2 text-sm">
+              <li className="flex gap-2">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border bg-red-100 text-red-800 border-red-200 flex-shrink-0">Admin</span>
+                <span className="text-foreground">Full system access. Can manage users, roles, and delete any data.</span>
+              </li>
+              <li className="flex gap-2">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border bg-blue-100 text-blue-800 border-blue-200 flex-shrink-0">PMO Manager</span>
+                <span className="text-foreground">Can create and edit all project data. Access to admin panel and activity logs.</span>
+              </li>
+              <li className="flex gap-2">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border bg-emerald-100 text-emerald-800 border-emerald-200 flex-shrink-0">Project Manager</span>
+                <span className="text-foreground">Can create and edit projects, stages, stakeholders, and financial records.</span>
+              </li>
+              <li className="flex gap-2">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border bg-slate-100 text-slate-600 border-slate-200 flex-shrink-0">Viewer</span>
+                <span className="text-foreground">Read-only access to all data. Can add comments. Default role for new users.</span>
+              </li>
+            </ul>
+          </div>
+          <div className="rounded-lg border p-4 bg-muted/30">
+            <h4 className="font-semibold text-foreground text-sm mb-2">Key Rules</h4>
+            <ul className="space-y-1.5 text-sm text-foreground">
+              <li>The first user to sign in gets Admin role automatically.</li>
+              <li>All new users start with the Viewer role by default.</li>
+              <li>Only Admins can add users, assign roles, and delete projects or stakeholders.</li>
+              <li>PMO Managers and Project Managers can create and edit project data.</li>
+              <li>All authenticated users can add comments on projects.</li>
+              <li>All role changes are recorded in the activity log.</li>
+            </ul>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
