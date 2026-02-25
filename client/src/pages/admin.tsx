@@ -252,13 +252,15 @@ function AccessControlMatrix() {
 function AddUserDialog() {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<AppRole>("viewer");
 
   const createUserMutation = useMutation({
-    mutationFn: async (data: { firstName: string; lastName: string; email: string; role: string }) => {
+    mutationFn: async (data: { username: string; password: string; firstName: string; lastName: string; email: string; role: string }) => {
       const res = await apiRequest("POST", "/api/admin/users", data);
       return res.json();
     },
@@ -266,6 +268,8 @@ function AddUserDialog() {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
       toast({ title: "User created", description: "New user has been added successfully." });
       setOpen(false);
+      setUsername("");
+      setPassword("");
       setFirstName("");
       setLastName("");
       setEmail("");
@@ -278,11 +282,15 @@ function AddUserDialog() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+    if (!username.trim() || !password.trim() || !firstName.trim() || !lastName.trim() || !email.trim()) {
       toast({ title: "Error", description: "All fields are required", variant: "destructive" });
       return;
     }
-    createUserMutation.mutate({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), role });
+    if (password.length < 6) {
+      toast({ title: "Error", description: "Password must be at least 6 characters", variant: "destructive" });
+      return;
+    }
+    createUserMutation.mutate({ username: username.trim(), password, firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), role });
   };
 
   return (
@@ -296,9 +304,34 @@ function AddUserDialog() {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-display">Add New User</DialogTitle>
-          <DialogDescription>Create a new user account and assign a role.</DialogDescription>
+          <DialogDescription>Create a new user account with login credentials and assign a role.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="username">Username</Label>
+              <Input
+                id="username"
+                data-testid="input-new-user-username"
+                placeholder="johndoe"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="off"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                data-testid="input-new-user-password"
+                placeholder="Min 6 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="off"
+              />
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label htmlFor="firstName">First Name</Label>
@@ -347,10 +380,10 @@ function AddUserDialog() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="admin">Admin</SelectItem>
-                <SelectItem value="pmo_manager">PMO Manager</SelectItem>
-                <SelectItem value="project_manager">Project Manager</SelectItem>
-                <SelectItem value="viewer">Viewer</SelectItem>
+                <SelectItem value="admin">Admin - Full access</SelectItem>
+                <SelectItem value="pmo_manager">PMO Manager - Read & Write</SelectItem>
+                <SelectItem value="project_manager">Project Manager - Read & Write</SelectItem>
+                <SelectItem value="viewer">Viewer - Read Only</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -445,6 +478,7 @@ function UserManagement() {
             <TableHeader>
               <TableRow>
                 <TableHead className="text-foreground font-semibold">User</TableHead>
+                <TableHead className="text-foreground font-semibold">Username</TableHead>
                 <TableHead className="text-foreground font-semibold">Email</TableHead>
                 <TableHead className="text-foreground font-semibold">Role</TableHead>
                 <TableHead className="text-foreground font-semibold">Joined</TableHead>
@@ -471,6 +505,11 @@ function UserManagement() {
                         <p className="text-xs text-muted-foreground font-mono">{user.id.slice(0, 12)}...</p>
                       </div>
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    <span data-testid={`text-login-${user.id}`} className="text-sm font-mono text-foreground">
+                      {(user as any).username || "—"}
+                    </span>
                   </TableCell>
                   <TableCell>
                     <span data-testid={`text-email-${user.id}`} className="text-sm text-foreground">

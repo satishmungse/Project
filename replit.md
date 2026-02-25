@@ -5,10 +5,10 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 
 ## Architecture
 - **Frontend**: React + TypeScript with Vite, Shadcn UI, TanStack Query, Wouter routing
-- **Backend**: Express.js API server with Replit Auth (OpenID Connect)
+- **Backend**: Express.js API server with Passport.js local authentication
 - **Database**: PostgreSQL with Drizzle ORM
 - **Styling**: Tailwind CSS with dark mode support
-- **Auth**: Replit Auth with role-based access control (RBAC)
+- **Auth**: Username/password authentication with bcrypt hashing, session-based (Passport.js local strategy), RBAC
 - **SLA Engine**: `server/sla-engine.ts` — auto-generates alerts at 70%/85%/100% thresholds using working-day calculation
 
 ## Core Features
@@ -36,11 +36,12 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - **pmo_manager** - Create/edit projects, stages, stakeholders, financial impacts, penalties
 - **project_manager** - Create/edit projects, stages, stakeholders, financial impacts, penalties
 - **viewer** - Read-only access to all data (default role for new users)
-- First user to sign in is auto-assigned admin role
+- Default admin account: username `admin`, password `admin123` (created on first startup)
+- Admin can create new users with username/password and assign roles from Admin panel
 
 ## Data Model (shared/schema.ts)
-- `users` - Auth users (Replit Auth managed)
-- `sessions` - Session storage (Replit Auth managed)
+- `users` - User accounts with username, hashed password, email, name
+- `sessions` - Session storage (PostgreSQL-backed)
 - `userRoles` - Role assignments (admin, pmo_manager, project_manager, viewer)
 - `activityLogs` - Audit trail for all changes
 - `comments` - Project/stage comments

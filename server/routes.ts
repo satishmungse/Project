@@ -6,19 +6,22 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import type { AppRole } from "@shared/schema";
 import { runSlaCheck } from "./sla-engine";
+import { users } from "@shared/models/auth";
+import { userRoles } from "@shared/schema";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
+import bcrypt from "bcryptjs";
 
 function getUserInfo(req: any): { userId: string; userName: string } {
-  const claims = req.user?.claims;
-  return {
-    userId: claims?.sub || "unknown",
-    userName: [claims?.first_name, claims?.last_name].filter(Boolean).join(" ") || claims?.email || "Unknown",
-  };
+  const userId = req.user?.id || "unknown";
+  const userName = req.user?.username || "Unknown";
+  return { userId, userName };
 }
 
 function isRole(...allowedRoles: AppRole[]): RequestHandler {
   return async (req: any, res, next) => {
     try {
-      const userId = req.user?.claims?.sub;
+      const userId = req.user?.id;
       if (!userId) return res.status(401).json({ message: "Unauthorized" });
       const role = await storage.getUserRole(userId);
       if (!allowedRoles.includes(role)) {
@@ -545,7 +548,7 @@ export async function registerRoutes(
 
   app.get("/api/me/role", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user?.claims?.sub;
+      const userId = req.user?.id;
       const role = await storage.getUserRole(userId);
       res.json({ role });
     } catch (error) {
@@ -599,7 +602,7 @@ export async function registerRoutes(
 
   app.get("/api/notifications", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user?.claims?.sub;
+      const userId = req.user?.id;
       const notifs = await storage.getNotifications(userId);
       res.json(notifs);
     } catch (error) {
@@ -620,7 +623,7 @@ export async function registerRoutes(
 
   app.patch("/api/notifications/read-all", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user?.claims?.sub;
+      const userId = req.user?.id;
       await storage.markAllNotificationsRead(userId);
       res.json({ success: true });
     } catch (error) {
@@ -693,8 +696,30 @@ export async function registerRoutes(
   return httpServer;
 }
 
+async function ensureAdminUser() {
+  const allUsers = await db.select().from(users);
+  const hasAdmin = allUsers.some(u => u.username === "admin");
+  if (!hasAdmin) {
+    const hashedPassword = await bcrypt.hash("admin123", 10);
+    const [adminUser] = await db.insert(users).values({
+      username: "admin",
+      password: hashedPassword,
+      email: "admin@infratrack.ae",
+      firstName: "System",
+      lastName: "Administrator",
+    }).returning();
+    await db.insert(userRoles).values({
+      userId: adminUser.id,
+      role: "admin",
+    }).onConflictDoNothing();
+    console.log("Default admin user created (username: admin, password: admin123)");
+  }
+}
+
 async function seedDatabase() {
   try {
+    await ensureAdminUser();
+
     const existingProjects = await storage.getProjects();
     if (existingProjects.length > 0) {
       console.log("Database already seeded, skipping...");

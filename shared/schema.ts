@@ -362,6 +362,7 @@ export type AppRole = "admin" | "pmo_manager" | "project_manager" | "viewer";
 
 export interface UserWithRole {
   id: string;
+  username: string | null;
   email: string | null;
   firstName: string | null;
   lastName: string | null;

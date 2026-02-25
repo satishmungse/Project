@@ -87,7 +87,7 @@ export interface IStorage {
   getUserRole(userId: string): Promise<AppRole>;
   setUserRole(userId: string, role: AppRole, assignedBy?: string): Promise<UserRole>;
   getAllUsersWithRoles(): Promise<UserWithRole[]>;
-  createManualUser(data: { firstName: string; lastName: string; email: string; role: AppRole }, assignedBy?: string): Promise<UserWithRole>;
+  createManualUser(data: { username: string; password: string; firstName: string; lastName: string; email: string; role: AppRole }, assignedBy?: string): Promise<UserWithRole>;
 
   createActivityLog(log: { userId: string; userName?: string; action: string; entityType: string; entityId?: number; details?: string }): Promise<ActivityLog>;
   getActivityLogs(filters?: { userId?: string; action?: string; entityType?: string }): Promise<ActivityLog[]>;
@@ -439,6 +439,7 @@ export class DatabaseStorage implements IStorage {
 
     return allUsers.map(user => ({
       id: user.id,
+      username: user.username,
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
@@ -448,14 +449,22 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async createManualUser(data: { firstName: string; lastName: string; email: string; role: AppRole }, assignedBy?: string): Promise<UserWithRole> {
-    const existingUsers = await db.select().from(users).where(eq(users.email, data.email));
-    if (existingUsers.length > 0) {
+  async createManualUser(data: { username: string; password: string; firstName: string; lastName: string; email: string; role: AppRole }, assignedBy?: string): Promise<UserWithRole> {
+    const existingByEmail = await db.select().from(users).where(eq(users.email, data.email));
+    if (existingByEmail.length > 0) {
       throw new Error("A user with this email already exists");
     }
+    const existingByUsername = await db.select().from(users).where(eq(users.username, data.username));
+    if (existingByUsername.length > 0) {
+      throw new Error("A user with this username already exists");
+    }
+    const bcrypt = await import("bcryptjs");
+    const hashedPassword = await bcrypt.hash(data.password, 10);
     const [newUser] = await db
       .insert(users)
       .values({
+        username: data.username,
+        password: hashedPassword,
         email: data.email,
         firstName: data.firstName,
         lastName: data.lastName,
@@ -468,6 +477,7 @@ export class DatabaseStorage implements IStorage {
     });
     return {
       id: newUser.id,
+      username: newUser.username,
       email: newUser.email,
       firstName: newUser.firstName,
       lastName: newUser.lastName,

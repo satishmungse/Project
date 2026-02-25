@@ -14,7 +14,7 @@ import { LogOut, User, Bell, AlertTriangle, Info, CheckCircle2, Clock } from "lu
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Notification } from "@shared/schema";
 import NotFound from "@/pages/not-found";
-import Landing from "@/pages/landing";
+import Login from "@/pages/login";
 
 import MyWork from "@/pages/my-work";
 import Dashboard from "@/pages/dashboard";
@@ -273,7 +273,7 @@ function AppContent() {
   }
 
   if (!user) {
-    return <Landing />;
+    return <Login />;
   }
 
   return <AuthenticatedApp />;
