@@ -14,6 +14,7 @@ import { LogOut, User, Bell, AlertTriangle, Info, CheckCircle2, Clock } from "lu
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Notification } from "@shared/schema";
 import NotFound from "@/pages/not-found";
+import Landing from "@/pages/landing";
 
 import MyWork from "@/pages/my-work";
 import Dashboard from "@/pages/dashboard";
@@ -272,16 +273,7 @@ function AppContent() {
   }
 
   if (!user) {
-    window.location.href = "/api/login";
-    return (
-      <div className="h-screen w-screen flex items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <Skeleton className="h-10 w-10 rounded-full" />
-          <Skeleton className="h-4 w-32" />
-          <p className="text-sm text-muted-foreground">Redirecting to sign in...</p>
-        </div>
-      </div>
-    );
+    return <Landing />;
   }
 
   return <AuthenticatedApp />;
