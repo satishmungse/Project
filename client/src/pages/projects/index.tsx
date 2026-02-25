@@ -15,7 +15,6 @@ import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 
 const createSchema = z.object({
-  projectId: z.string().min(1, "Project ID is required"),
   name: z.string().min(1, "Name is required"),
   businessUnit: z.string().min(1, "Business Unit is required"),
   projectType: z.string().min(1, "Project Type is required"),
@@ -82,9 +81,6 @@ export default function ProjectsList() {
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <FormField control={form.control} name="projectId" render={({ field }) => (
-                    <FormItem><FormLabel>Project ID</FormLabel><FormControl><Input placeholder="PRJ-2024-001" {...field} /></FormControl><FormMessage /></FormItem>
-                  )} />
                   <FormField control={form.control} name="name" render={({ field }) => (
                     <FormItem><FormLabel>Project Name</FormLabel><FormControl><Input placeholder="Data Center Upgrade" {...field} /></FormControl><FormMessage /></FormItem>
                   )} />

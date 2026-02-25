@@ -78,8 +78,16 @@ export async function registerRoutes(
     try {
       const bodySchema = api.projects.create.input.extend({
         approvedBudget: z.coerce.number(),
+        projectId: z.string().optional(),
       });
       const input = bodySchema.parse(req.body);
+      if (!input.projectId) {
+        const allProjects = await storage.getProjects();
+        const year = new Date().getFullYear();
+        const yearProjects = allProjects.filter(p => p.projectId.includes(`PRJ-${year}`));
+        const nextNum = yearProjects.length + 1;
+        input.projectId = `PRJ-${year}-${String(nextNum).padStart(3, '0')}`;
+      }
       const { userId, userName } = getUserInfo(req);
       const project = await storage.createProject({ ...input, createdBy: userId } as any);
       await storage.createActivityLog({ userId, userName, action: "create", entityType: "project", entityId: project.id, details: `Created project "${project.name}"` });
