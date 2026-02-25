@@ -37,6 +37,29 @@ function isRole(...allowedRoles: AppRole[]): RequestHandler {
 const isAdmin = isRole("admin");
 const canEdit = isRole("admin", "pmo_manager", "project_manager");
 
+async function notifyAssignee(assigneeName: string, taskName: string, stageId: number, projectId?: number) {
+  try {
+    const allUsers = await db.select().from(users);
+    const matchedUser = allUsers.find(u => {
+      const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
+      return fullName.toLowerCase() === assigneeName.toLowerCase();
+    });
+    if (matchedUser) {
+      let link = "/my-work";
+      if (projectId) link = `/projects/${projectId}`;
+      await storage.createNotification({
+        userId: matchedUser.id,
+        type: "Task Assignment",
+        title: "New Task Assigned",
+        message: `You have been assigned to sub-task: "${taskName}"`,
+        link,
+      });
+    }
+  } catch (err) {
+    console.error("Error sending assignment notification:", err);
+  }
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -471,7 +494,12 @@ export async function registerRoutes(
   app.post("/api/stages/:stageId/subtasks", isAuthenticated, canEdit, async (req, res) => {
     try {
       const stageId = Number(req.params.stageId);
-      const subTask = await storage.createSubTask({ ...req.body, stageId });
+      const stage = await storage.getStage(stageId);
+      if (!stage) return res.status(404).json({ message: "Stage not found" });
+      const subTask = await storage.createSubTask({ ...req.body, stageId, projectId: stage.projectId });
+      if (subTask.assignee) {
+        await notifyAssignee(subTask.assignee, subTask.name, stageId, stage.projectId);
+      }
       res.status(201).json(subTask);
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -484,7 +512,12 @@ export async function registerRoutes(
 
   app.put("/api/subtasks/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
+      const existing = await storage.getSubTask(Number(req.params.id));
       const subTask = await storage.updateSubTask(Number(req.params.id), req.body);
+      if (subTask.assignee && subTask.assignee !== existing?.assignee) {
+        const stage = existing?.stageId ? await storage.getStage(existing.stageId) : null;
+        await notifyAssignee(subTask.assignee, subTask.name, existing?.stageId || 0, stage?.projectId);
+      }
       res.json(subTask);
     } catch (error) {
       console.error("Error updating sub-task:", error);

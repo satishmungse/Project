@@ -373,7 +373,7 @@ export default function ProjectDetails() {
                         </div>
                       )}
 
-                      <SubTasksSection stageId={stage.id} projectId={id} subTasks={stage.subTasks || []} />
+                      <SubTasksSection stageId={stage.id} projectId={id} subTasks={stage.subTasks || []} allStakeholders={allStakeholders || []} />
                     </div>
 
                     <Dialog open={editStageId === stage.id} onOpenChange={(open) => setEditStageId(open ? stage.id : null)}>
@@ -875,7 +875,7 @@ function FinancialImpactForm({ onSubmit, isPending }: any) {
   );
 }
 
-function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks }: { stageId: number; projectId: number; subTasks: SubTask[] }) {
+function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allStakeholders }: { stageId: number; projectId: number; subTasks: SubTask[]; allStakeholders: any[] }) {
   const [expanded, setExpanded] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
@@ -970,6 +970,7 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks }: { st
             <SubTaskForm
               onSubmit={(data) => createSubTask.mutate(data)}
               isPending={createSubTask.isPending}
+              allStakeholders={allStakeholders}
             />
           </DialogContent>
         </Dialog>
@@ -1021,6 +1022,7 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks }: { st
                       onSubmit={(data) => updateSubTask.mutate({ id: task.id, data })}
                       isPending={updateSubTask.isPending}
                       isEdit
+                      allStakeholders={allStakeholders}
                     />
                   </DialogContent>
                 </Dialog>
@@ -1037,11 +1039,26 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks }: { st
   );
 }
 
-function SubTaskForm({ onSubmit, isPending, isEdit, defaultValues }: any) {
+function SubTaskForm({ onSubmit, isPending, isEdit, defaultValues, allStakeholders }: any) {
   const form = useForm<z.infer<typeof subTaskSchema>>({
     resolver: zodResolver(subTaskSchema),
     defaultValues: defaultValues || { status: "Pending" },
   });
+
+  const { data: systemUsers } = useQuery<any[]>({
+    queryKey: ["/api/admin/users"],
+    retry: false,
+  });
+
+  const assigneeOptions = (() => {
+    const names = new Set<string>();
+    allStakeholders?.forEach((s: any) => { if (s.name) names.add(s.name); });
+    systemUsers?.forEach((u: any) => {
+      const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
+      if (fullName) names.add(fullName);
+    });
+    return Array.from(names).sort();
+  })();
 
   return (
     <Form {...form}>
@@ -1069,7 +1086,16 @@ function SubTaskForm({ onSubmit, isPending, isEdit, defaultValues }: any) {
             </FormItem>
           )} />
           <FormField control={form.control} name="assignee" render={({ field }) => (
-            <FormItem><FormLabel>Assignee</FormLabel><FormControl><Input placeholder="Person responsible" {...field} /></FormControl><FormMessage /></FormItem>
+            <FormItem><FormLabel>Assignee</FormLabel>
+              <Select onValueChange={field.onChange} defaultValue={field.value || ""}>
+                <FormControl><SelectTrigger data-testid="select-assignee"><SelectValue placeholder="Select assignee" /></SelectTrigger></FormControl>
+                <SelectContent>
+                  {assigneeOptions.map((name) => (
+                    <SelectItem key={name} value={name}>{name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select><FormMessage />
+            </FormItem>
           )} />
         </div>
         <div className="grid grid-cols-2 gap-4">

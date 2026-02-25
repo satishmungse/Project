@@ -517,6 +517,16 @@ export class DatabaseStorage implements IStorage {
     await db.delete(comments).where(eq(comments.id, id));
   }
 
+  async getSubTask(id: number): Promise<SubTask | null> {
+    const [result] = await db.select().from(subTasks).where(eq(subTasks.id, id));
+    return result || null;
+  }
+
+  async getStage(id: number): Promise<any | null> {
+    const [result] = await db.select().from(stages).where(eq(stages.id, id));
+    return result || null;
+  }
+
   async getStageSubTasks(stageId: number): Promise<SubTask[]> {
     return await db.select().from(subTasks).where(eq(subTasks.stageId, stageId)).orderBy(subTasks.createdAt);
   }
