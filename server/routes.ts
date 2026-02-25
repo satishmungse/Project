@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { AppRole } from "@shared/schema";
 import { runSlaCheck } from "./sla-engine";
 import { users } from "@shared/models/auth";
-import { userRoles } from "@shared/schema";
+import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks } from "@shared/schema";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -688,6 +688,55 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error checking SLA:", error);
       res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/admin/reset-data", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const { scope } = req.body || {};
+      if (scope === "all") {
+        await db.delete(subTasks);
+        await db.delete(contractorPenalties);
+        await db.delete(financialImpacts);
+        await db.delete(projectRisks);
+        await db.delete(alerts);
+        await db.delete(comments);
+        await db.delete(stages);
+        await db.delete(projectStakeholders);
+        await db.delete(notifications);
+        await db.delete(activityLogs);
+        await db.delete(projects);
+        await db.delete(stakeholders);
+        await db.delete(projectTemplates);
+        const { userId, userName } = getUserInfo(req);
+        await storage.createActivityLog({ userId, userName, action: "Reset All Data", entityType: "system", details: "All project data cleared for production readiness" });
+        res.json({ message: "All data has been cleared successfully" });
+      } else if (scope === "projects") {
+        await db.delete(subTasks);
+        await db.delete(contractorPenalties);
+        await db.delete(financialImpacts);
+        await db.delete(projectRisks);
+        await db.delete(alerts);
+        await db.delete(comments);
+        await db.delete(stages);
+        await db.delete(projectStakeholders);
+        await db.delete(notifications);
+        await db.delete(projects);
+        const { userId, userName } = getUserInfo(req);
+        await storage.createActivityLog({ userId, userName, action: "Reset Projects", entityType: "system", details: "All projects and related data cleared" });
+        res.json({ message: "All projects and related data have been cleared" });
+      } else if (scope === "logs") {
+        await db.delete(activityLogs);
+        await db.delete(notifications);
+        const { userId, userName } = getUserInfo(req);
+        await storage.createActivityLog({ userId, userName, action: "Reset Logs", entityType: "system", details: "Activity logs and notifications cleared" });
+        res.json({ message: "Activity logs and notifications have been cleared" });
+      } else {
+        res.status(400).json({ message: "Invalid scope. Use 'all', 'projects', or 'logs'" });
+      }
+    } catch (error: any) {
+      console.error("Reset data error:", error);
+      res.status(500).json({ message: error.message || "Failed to reset data" });
     }
   });
 

@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Textarea } from "@/components/ui/textarea";
-import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X, FileText, Plus, Trash2 } from "lucide-react";
+import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X, FileText, Plus, Trash2, Database, AlertTriangle } from "lucide-react";
 import { format } from "date-fns";
 import type { UserWithRole, AppRole, ActivityLog, ProjectTemplate } from "@shared/schema";
 
@@ -67,6 +67,10 @@ export default function Admin() {
             <FileText className="w-4 h-4 mr-2" />
             Templates
           </TabsTrigger>
+          <TabsTrigger value="data" data-testid="tab-data">
+            <Database className="w-4 h-4 mr-2" />
+            Data Management
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
@@ -80,6 +84,9 @@ export default function Admin() {
         </TabsContent>
         <TabsContent value="templates" className="mt-6">
           <TemplateManagement />
+        </TabsContent>
+        <TabsContent value="data" className="mt-6">
+          <DataManagement />
         </TabsContent>
       </Tabs>
     </div>
@@ -1058,6 +1065,126 @@ function TemplateManagement() {
               )}
             </TableBody>
           </Table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function DataManagement() {
+  const { toast } = useToast();
+  const [confirmText, setConfirmText] = useState("");
+  const [selectedScope, setSelectedScope] = useState<string | null>(null);
+
+  const resetMutation = useMutation({
+    mutationFn: async (scope: string) => {
+      const res = await apiRequest("DELETE", "/api/admin/reset-data", { scope });
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: "Data Reset Complete", description: data.message });
+      setConfirmText("");
+      setSelectedScope(null);
+      queryClient.invalidateQueries();
+    },
+    onError: (err: Error) => {
+      toast({ title: "Reset Failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const scopes = [
+    {
+      id: "all",
+      title: "Reset All Data",
+      description: "Removes all projects, stakeholders, stages, alerts, penalties, risks, financial impacts, comments, activity logs, notifications, and templates. Only user accounts and roles are preserved.",
+      confirmWord: "RESET ALL",
+    },
+    {
+      id: "projects",
+      title: "Reset Projects Only",
+      description: "Removes all projects and their related data (stages, sub-tasks, alerts, penalties, risks, financial impacts, comments). Stakeholders, templates, user accounts, and roles are preserved.",
+      confirmWord: "RESET PROJECTS",
+    },
+    {
+      id: "logs",
+      title: "Clear Logs & Notifications",
+      description: "Removes all activity logs and notifications. Everything else is preserved.",
+      confirmWord: "CLEAR LOGS",
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <Database className="w-5 h-5" />
+          Data Management
+        </CardTitle>
+        <CardDescription>
+          Reset application data for UAT testing or production preparation. User accounts and roles are always preserved.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold text-amber-800 dark:text-amber-200 text-sm">Warning: These actions cannot be undone</p>
+            <p className="text-amber-700 dark:text-amber-300 text-sm mt-1">
+              Data deletion is permanent. Make sure you have exported any data you need before proceeding.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-4">
+          {scopes.map((scope) => (
+            <div key={scope.id} className="border rounded-xl p-5 space-y-4" data-testid={`card-reset-${scope.id}`}>
+              <div>
+                <h3 className="font-semibold text-foreground">{scope.title}</h3>
+                <p className="text-sm text-muted-foreground mt-1">{scope.description}</p>
+              </div>
+
+              {selectedScope === scope.id ? (
+                <div className="space-y-3">
+                  <p className="text-sm font-medium text-destructive">
+                    Type <span className="font-mono bg-destructive/10 px-1.5 py-0.5 rounded">{scope.confirmWord}</span> to confirm:
+                  </p>
+                  <div className="flex gap-2">
+                    <Input
+                      value={confirmText}
+                      onChange={(e) => setConfirmText(e.target.value)}
+                      placeholder={scope.confirmWord}
+                      className="max-w-xs font-mono"
+                      data-testid={`input-confirm-${scope.id}`}
+                    />
+                    <Button
+                      variant="destructive"
+                      disabled={confirmText !== scope.confirmWord || resetMutation.isPending}
+                      onClick={() => resetMutation.mutate(scope.id)}
+                      data-testid={`button-confirm-${scope.id}`}
+                    >
+                      {resetMutation.isPending ? "Resetting..." : "Confirm Delete"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => { setSelectedScope(null); setConfirmText(""); }}
+                      data-testid={`button-cancel-${scope.id}`}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  variant={scope.id === "logs" ? "outline" : "destructive"}
+                  onClick={() => { setSelectedScope(scope.id); setConfirmText(""); }}
+                  data-testid={`button-reset-${scope.id}`}
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  {scope.title}
+                </Button>
+              )}
+            </div>
+          ))}
         </div>
       </CardContent>
     </Card>
