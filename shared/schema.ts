@@ -1,18 +1,202 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, decimal, timestamp, boolean, serial } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+export const projects = pgTable("projects", {
+  id: serial("id").primaryKey(),
+  projectId: varchar("project_id", { length: 50 }).notNull().unique(),
+  name: text("name").notNull(),
+  businessUnit: text("business_unit").notNull(),
+  projectType: text("project_type").notNull(),
+  priority: text("priority").notNull().default("Medium"),
+  sponsor: text("sponsor").notNull(),
+  pmoOwner: text("pmo_owner").notNull(),
+  plannedStartDate: timestamp("planned_start_date").notNull(),
+  plannedEndDate: timestamp("planned_end_date").notNull(),
+  actualStartDate: timestamp("actual_start_date"),
+  actualEndDate: timestamp("actual_end_date"),
+  approvedBudget: decimal("approved_budget", { precision: 15, scale: 2 }).notNull(),
+  status: text("status").notNull().default("Pending"),
+  ragStatus: text("rag_status").notNull().default("Green"),
+  description: text("description"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const stakeholders = pgTable("stakeholders", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  type: text("type").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  department: text("department"),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const projectStakeholders = pgTable("project_stakeholders", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  stakeholderId: integer("stakeholder_id").notNull().references(() => stakeholders.id, { onDelete: "cascade" }),
+  responsibility: text("responsibility").notNull(),
+  slaWorkingDays: integer("sla_working_days"),
+  escalationLevel: integer("escalation_level").default(1),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const stages = pgTable("stages", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  sequence: integer("sequence").notNull(),
+  ownerId: integer("owner_id").references(() => stakeholders.id),
+  slaWorkingDays: integer("sla_working_days").notNull(),
+  plannedStartDate: timestamp("planned_start_date"),
+  plannedEndDate: timestamp("planned_end_date"),
+  actualStartDate: timestamp("actual_start_date"),
+  actualEndDate: timestamp("actual_end_date"),
+  status: text("status").notNull().default("Pending"),
+  delayDays: integer("delay_days").default(0),
+  delayReason: text("delay_reason"),
+  responsibleParty: text("responsible_party"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const alerts = pgTable("alerts", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  stageId: integer("stage_id").references(() => stages.id, { onDelete: "cascade" }),
+  type: text("type").notNull(),
+  severity: text("severity").notNull(),
+  message: text("message").notNull(),
+  isResolved: boolean("is_resolved").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+  resolvedAt: timestamp("resolved_at"),
+});
+
+export const financialImpacts = pgTable("financial_impacts", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  stageId: integer("stage_id").references(() => stages.id, { onDelete: "cascade" }),
+  impactType: text("impact_type").notNull(),
+  costPerDay: decimal("cost_per_day", { precision: 15, scale: 2 }),
+  totalCost: decimal("total_cost", { precision: 15, scale: 2 }).notNull(),
+  delayDays: integer("delay_days"),
+  description: text("description"),
+  isRecoverable: boolean("is_recoverable").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const projectsRelations = relations(projects, ({ many }) => ({
+  stakeholders: many(projectStakeholders),
+  stages: many(stages),
+  alerts: many(alerts),
+  financialImpacts: many(financialImpacts),
+}));
+
+export const stakeholdersRelations = relations(stakeholders, ({ many }) => ({
+  projects: many(projectStakeholders),
+  stages: many(stages),
+}));
+
+export const projectStakeholdersRelations = relations(projectStakeholders, ({ one }) => ({
+  project: one(projects, {
+    fields: [projectStakeholders.projectId],
+    references: [projects.id],
+  }),
+  stakeholder: one(stakeholders, {
+    fields: [projectStakeholders.stakeholderId],
+    references: [stakeholders.id],
+  }),
+}));
+
+export const stagesRelations = relations(stages, ({ one, many }) => ({
+  project: one(projects, {
+    fields: [stages.projectId],
+    references: [projects.id],
+  }),
+  owner: one(stakeholders, {
+    fields: [stages.ownerId],
+    references: [stakeholders.id],
+  }),
+  alerts: many(alerts),
+  financialImpacts: many(financialImpacts),
+}));
+
+export const alertsRelations = relations(alerts, ({ one }) => ({
+  project: one(projects, {
+    fields: [alerts.projectId],
+    references: [projects.id],
+  }),
+  stage: one(stages, {
+    fields: [alerts.stageId],
+    references: [stages.id],
+  }),
+}));
+
+export const financialImpactsRelations = relations(financialImpacts, ({ one }) => ({
+  project: one(projects, {
+    fields: [financialImpacts.projectId],
+    references: [projects.id],
+  }),
+  stage: one(stages, {
+    fields: [financialImpacts.stageId],
+    references: [stages.id],
+  }),
+}));
+
+export const insertProjectSchema = createInsertSchema(projects).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertStakeholderSchema = createInsertSchema(stakeholders).omit({ id: true, createdAt: true });
+export const insertProjectStakeholderSchema = createInsertSchema(projectStakeholders).omit({ id: true, createdAt: true });
+export const insertStageSchema = createInsertSchema(stages).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertAlertSchema = createInsertSchema(alerts).omit({ id: true, createdAt: true });
+export const insertFinancialImpactSchema = createInsertSchema(financialImpacts).omit({ id: true, createdAt: true });
+
+export type Project = typeof projects.$inferSelect;
+export type InsertProject = z.infer<typeof insertProjectSchema>;
+export type CreateProjectRequest = InsertProject;
+export type UpdateProjectRequest = Partial<InsertProject>;
+
+export type Stakeholder = typeof stakeholders.$inferSelect;
+export type InsertStakeholder = z.infer<typeof insertStakeholderSchema>;
+export type CreateStakeholderRequest = InsertStakeholder;
+export type UpdateStakeholderRequest = Partial<InsertStakeholder>;
+
+export type ProjectStakeholder = typeof projectStakeholders.$inferSelect;
+export type InsertProjectStakeholder = z.infer<typeof insertProjectStakeholderSchema>;
+export type CreateProjectStakeholderRequest = InsertProjectStakeholder;
+
+export type Stage = typeof stages.$inferSelect;
+export type InsertStage = z.infer<typeof insertStageSchema>;
+export type CreateStageRequest = InsertStage;
+export type UpdateStageRequest = Partial<InsertStage>;
+
+export type Alert = typeof alerts.$inferSelect;
+export type InsertAlert = z.infer<typeof insertAlertSchema>;
+export type CreateAlertRequest = InsertAlert;
+
+export type FinancialImpact = typeof financialImpacts.$inferSelect;
+export type InsertFinancialImpact = z.infer<typeof insertFinancialImpactSchema>;
+export type CreateFinancialImpactRequest = InsertFinancialImpact;
+
+export interface ProjectWithDetails extends Project {
+  stakeholders?: (ProjectStakeholder & { stakeholder: Stakeholder })[];
+  stages?: (Stage & { owner?: Stakeholder })[];
+  alerts?: Alert[];
+  financialImpacts?: FinancialImpact[];
+}
+
+export interface DashboardStats {
+  totalProjects: number;
+  activeProjects: number;
+  delayedProjects: number;
+  totalDelayDays: number;
+  totalFinancialImpact: string;
+  redProjects: number;
+  amberProjects: number;
+  greenProjects: number;
+  unresolvedAlerts: number;
+}
