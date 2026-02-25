@@ -23,8 +23,8 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 9. **Financial Impact** - Track delay costs, contractor penalties, recoverable amounts
 10. **Alerts** - SLA breach warnings with severity levels and resolution tracking
 11. **Reports** - SLA Compliance, Financial Summary, Stakeholder Performance tabs
-12. **Notifications** - In-app notification bell with unread badge, mark-as-read, auto-generated from SLA engine
-13. **Authentication** - Replit Auth with login/logout flows
+12. **Notifications** - In-app notification bell (sidebar header) with unread count badge, popover dropdown, mark-as-read / mark-all-read, auto-generated from SLA engine, status changes, RAG alerts, and sub-task assignments
+13. **Authentication** - Username/password auth with login/logout flows
 14. **Role-Based Access Control** - 4 roles: Admin, PMO Manager, Project Manager, Viewer
 15. **Admin Panel** - User management, activity logs, access control matrix, project template management
 16. **Activity Logs** - Full audit trail of all mutations

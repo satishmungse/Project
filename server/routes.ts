@@ -1,6 +1,6 @@
 import type { Express, RequestHandler } from "express";
 import type { Server } from "http";
-import { storage } from "./storage";
+import { storage, type IStorage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { api } from "@shared/routes";
 import { z } from "zod";
@@ -57,6 +57,52 @@ async function notifyAssignee(assigneeName: string, taskName: string, stageId: n
     }
   } catch (err) {
     console.error("Error sending assignment notification:", err);
+  }
+}
+
+async function notifyProjectTeam(projectId: number, storageRef: IStorage, message: string, type: string, link: string) {
+  try {
+    const project = await storageRef.getProject(projectId);
+    if (!project) return;
+    const allUsers = await storageRef.getAllUsersWithRoles();
+    const notifiedIds = new Set<string>();
+
+    const pmoOwnerName = project.pmoOwner;
+    if (pmoOwnerName) {
+      const pmoUser = allUsers.find(u => {
+        const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
+        return fullName.toLowerCase() === pmoOwnerName.toLowerCase();
+      });
+      if (pmoUser) {
+        await storageRef.createNotification({ userId: pmoUser.id, type, title: type, message, link });
+        notifiedIds.add(pmoUser.id);
+      }
+    }
+
+    if (project.stakeholders) {
+      for (const ps of project.stakeholders) {
+        const stakeholderName = (ps as any).stakeholder?.name;
+        if (!stakeholderName) continue;
+        const matchedUser = allUsers.find(u => {
+          const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
+          return fullName.toLowerCase() === stakeholderName.toLowerCase();
+        });
+        if (matchedUser && !notifiedIds.has(matchedUser.id)) {
+          await storageRef.createNotification({ userId: matchedUser.id, type, title: type, message, link });
+          notifiedIds.add(matchedUser.id);
+        }
+      }
+    }
+
+    const admins = allUsers.filter(u => u.role === "admin");
+    for (const admin of admins) {
+      if (!notifiedIds.has(admin.id)) {
+        await storageRef.createNotification({ userId: admin.id, type, title: type, message, link });
+        notifiedIds.add(admin.id);
+      }
+    }
+  } catch (err) {
+    console.error("Error notifying project team:", err);
   }
 }
 
@@ -144,9 +190,20 @@ export async function registerRoutes(
           }
         }
       }
+      const existingProject = await storage.getProject(projectId);
       const project = await storage.updateProject(projectId, input);
       const { userId, userName } = getUserInfo(req);
       await storage.createActivityLog({ userId, userName, action: "update", entityType: "project", entityId: project.id, details: `Updated project "${project.name}"` });
+
+      if (input.status && existingProject && input.status !== existingProject.status) {
+        await notifyProjectTeam(projectId, storage, `Project "${project.name}" status changed to ${input.status}`, "Status Change", `/projects/${projectId}`);
+      }
+      if (input.ragStatus && existingProject && input.ragStatus !== existingProject.ragStatus) {
+        if (input.ragStatus === "Red" || input.ragStatus === "Amber") {
+          await notifyProjectTeam(projectId, storage, `Project "${project.name}" RAG status changed to ${input.ragStatus}`, "RAG Alert", `/projects/${projectId}`);
+        }
+      }
+
       res.json(project);
     } catch (err) {
       if (err instanceof z.ZodError) {

@@ -62,6 +62,8 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
 
   const results: SlaResult[] = [];
 
+  const allUsers = await storage.getAllUsersWithRoles();
+
   for (const stage of project.stages) {
     if (stage.status === "Completed" || stage.status === "Cancelled") continue;
     if (!stage.actualStartDate && !stage.plannedStartDate) continue;
@@ -89,6 +91,69 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
             message: threshold.msg,
             isResolved: false,
           });
+
+          const ownerName = (stage as any).owner?.name;
+          if (ownerName) {
+            const matchedUser = allUsers.find(u => {
+              const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
+              return fullName.toLowerCase() === ownerName.toLowerCase();
+            });
+            if (matchedUser) {
+              await storage.createNotification({
+                userId: matchedUser.id,
+                type: threshold.type,
+                title: `${threshold.severity} - ${threshold.type}`,
+                message: `${threshold.msg} on project "${project.name}"`,
+                link: `/projects/${projectId}`,
+              });
+            }
+          }
+
+          const pmoOwnerName = project.pmoOwner;
+          if (pmoOwnerName) {
+            const pmoUser = allUsers.find(u => {
+              const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
+              return fullName.toLowerCase() === pmoOwnerName.toLowerCase();
+            });
+            if (pmoUser) {
+              const alreadyNotified = ownerName && allUsers.find(u => {
+                const fn = [u.firstName, u.lastName].filter(Boolean).join(" ");
+                return fn.toLowerCase() === ownerName.toLowerCase();
+              })?.id === pmoUser.id;
+
+              if (!alreadyNotified) {
+                await storage.createNotification({
+                  userId: pmoUser.id,
+                  type: threshold.type,
+                  title: `${threshold.severity} - ${threshold.type}`,
+                  message: `${threshold.msg} on project "${project.name}"`,
+                  link: `/projects/${projectId}`,
+                });
+              }
+            }
+          }
+
+          const admins = allUsers.filter(u => u.role === "admin");
+          for (const admin of admins) {
+            const ownerUserId = ownerName ? allUsers.find(u => {
+              const fn = [u.firstName, u.lastName].filter(Boolean).join(" ");
+              return fn.toLowerCase() === ownerName.toLowerCase();
+            })?.id : null;
+            const pmoUserId = pmoOwnerName ? allUsers.find(u => {
+              const fn = [u.firstName, u.lastName].filter(Boolean).join(" ");
+              return fn.toLowerCase() === pmoOwnerName.toLowerCase();
+            })?.id : null;
+
+            if (admin.id !== ownerUserId && admin.id !== pmoUserId) {
+              await storage.createNotification({
+                userId: admin.id,
+                type: threshold.type,
+                title: `${threshold.severity} - ${threshold.type}`,
+                message: `${threshold.msg} on project "${project.name}"`,
+                link: `/projects/${projectId}`,
+              });
+            }
+          }
         }
         break;
       }

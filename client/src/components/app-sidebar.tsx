@@ -1,7 +1,8 @@
-import { Briefcase, FolderKanban, LayoutDashboard, Users, AlertTriangle, ShieldCheck, BarChart3, LogOut, ChevronRight } from "lucide-react";
+import { Briefcase, FolderKanban, LayoutDashboard, Users, AlertTriangle, ShieldCheck, BarChart3, LogOut, ChevronRight, Bell, CheckCheck } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import alNaboodahLogo from "@assets/Al_Naboodah_logo_(1)_1772034534270.png";
 import {
   Sidebar,
@@ -17,6 +18,11 @@ import {
   SidebarSeparator,
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { formatDistanceToNow } from "date-fns";
+import type { Notification } from "@shared/schema";
 
 const mainNav = [
   { title: "My Work", url: "/my-work", icon: Briefcase },
@@ -26,6 +32,116 @@ const mainNav = [
   { title: "Alerts", url: "/alerts", icon: AlertTriangle },
   { title: "Reports", url: "/reports", icon: BarChart3 },
 ];
+
+function NotificationBell() {
+  const [, setLocation] = useLocation();
+  const { data: notifications = [] } = useQuery<Notification[]>({
+    queryKey: ["/api/notifications"],
+    refetchInterval: 30000,
+  });
+
+  const unreadCount = notifications.filter(n => !n.isRead).length;
+
+  const markReadMutation = useMutation({
+    mutationFn: (id: number) => apiRequest("PATCH", `/api/notifications/${id}/read`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/notifications"] }),
+  });
+
+  const markAllReadMutation = useMutation({
+    mutationFn: () => apiRequest("PATCH", "/api/notifications/read-all"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/notifications"] }),
+  });
+
+  const typeIcons: Record<string, string> = {
+    "Task Assignment": "📋",
+    "SLA Breach": "🔴",
+    "SLA Warning": "🟠",
+    "At Risk": "🟡",
+    "Status Change": "🔄",
+    "RAG Alert": "⚠️",
+  };
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          className="relative p-2 rounded-lg text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-muted transition-colors"
+          data-testid="button-notifications"
+        >
+          <Bell className="h-5 w-5" />
+          {unreadCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 h-5 min-w-5 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center" data-testid="badge-notification-count">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 p-0" side="right" align="start" sideOffset={8}>
+        <div className="flex items-center justify-between px-4 py-3 border-b">
+          <h4 className="text-sm font-semibold">Notifications</h4>
+          {unreadCount > 0 && (
+            <button
+              onClick={() => markAllReadMutation.mutate()}
+              className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 font-medium"
+              data-testid="button-mark-all-read"
+            >
+              <CheckCheck className="h-3 w-3" />
+              Mark all read
+            </button>
+          )}
+        </div>
+        <ScrollArea className="max-h-80">
+          {notifications.length === 0 ? (
+            <div className="p-6 text-center text-sm text-muted-foreground">
+              No notifications
+            </div>
+          ) : (
+            <div className="divide-y">
+              {notifications.slice(0, 20).map((notif) => (
+                <button
+                  key={notif.id}
+                  className={`w-full text-left px-4 py-3 hover:bg-muted/50 transition-colors ${!notif.isRead ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`}
+                  data-testid={`notification-item-${notif.id}`}
+                  onClick={() => {
+                    if (!notif.isRead) markReadMutation.mutate(notif.id);
+                    if (notif.link) setLocation(notif.link);
+                  }}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <span className="text-base mt-0.5 flex-shrink-0">{typeIcons[notif.type] || "📌"}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs font-semibold truncate">{notif.title}</p>
+                        {!notif.isRead && (
+                          <span className="h-2 w-2 rounded-full bg-blue-500 flex-shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{notif.message}</p>
+                      <p className="text-[10px] text-muted-foreground/60 mt-1">
+                        {formatDistanceToNow(new Date(notif.createdAt), { addSuffix: true })}
+                      </p>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </ScrollArea>
+        {notifications.length > 0 && (
+          <div className="border-t px-4 py-2.5 text-center">
+            <button
+              onClick={() => setLocation("/alerts")}
+              className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+              data-testid="link-view-all-notifications"
+            >
+              View all alerts
+            </button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export function AppSidebar() {
   const [location] = useLocation();
@@ -54,15 +170,20 @@ export function AppSidebar() {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="p-5 pb-4">
-        <Link href="/" className="flex items-center gap-3 px-1">
-          <div className="h-10 w-10 rounded-xl bg-white flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm border border-sidebar-border">
-            <img src={alNaboodahLogo} alt="Al Naboodah" className="h-8 w-8 object-contain" />
+        <div className="flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-3 px-1 flex-1 min-w-0">
+            <div className="h-10 w-10 rounded-xl bg-white flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm border border-sidebar-border">
+              <img src={alNaboodahLogo} alt="Al Naboodah" className="h-8 w-8 object-contain" />
+            </div>
+            <div className="flex flex-col overflow-hidden group-data-[collapsible=icon]:hidden">
+              <span className="truncate font-bold text-base tracking-tight text-sidebar-foreground leading-tight">InfraTrack</span>
+              <span className="truncate text-[11px] font-medium tracking-wide text-sidebar-foreground/50">PMO Management</span>
+            </div>
+          </Link>
+          <div className="group-data-[collapsible=icon]:hidden">
+            <NotificationBell />
           </div>
-          <div className="flex flex-col overflow-hidden group-data-[collapsible=icon]:hidden">
-            <span className="truncate font-bold text-base tracking-tight text-sidebar-foreground leading-tight">InfraTrack</span>
-            <span className="truncate text-[11px] font-medium tracking-wide text-sidebar-foreground/50">PMO Management</span>
-          </div>
-        </Link>
+        </div>
       </SidebarHeader>
 
       <SidebarSeparator className="mx-5 opacity-60" />
