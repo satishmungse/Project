@@ -34,27 +34,13 @@ function NavItem({ item, isActive }: { item: typeof navItems[number]; isActive: 
       >
         <Link
           href={item.url}
-          className="flex items-center gap-3"
-          style={isActive ? {
-            backgroundColor: 'hsl(221 83% 53%)',
-            color: 'white',
-            fontWeight: 500,
-            borderRadius: '0.75rem',
-            margin: '2px 8px',
-            padding: '10px 16px',
-            boxShadow: '0 4px 6px -1px rgba(37, 99, 235, 0.3)',
-          } : {
-            color: 'rgba(255, 255, 255, 0.9)',
-            fontWeight: 400,
-            borderRadius: '0.75rem',
-            margin: '2px 8px',
-            padding: '10px 16px',
-          }}
+          className={`flex items-center gap-3 mx-2 my-1 px-4 py-3 rounded-xl transition-all duration-200 ${
+            isActive
+              ? 'bg-primary text-white font-medium shadow-md shadow-primary/30'
+              : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+          }`}
         >
-          <item.icon
-            className="h-5 w-5"
-            style={{ color: isActive ? 'white' : 'rgba(255, 255, 255, 0.7)' }}
-          />
+          <item.icon className={`h-5 w-5 ${isActive ? 'text-white' : 'text-sidebar-foreground/60'}`} />
           <span>{item.title}</span>
         </Link>
       </SidebarMenuButton>
@@ -83,18 +69,18 @@ export function AppSidebar() {
 
   return (
     <Sidebar variant="sidebar" collapsible="icon">
-      <SidebarHeader className="border-b border-white/10 py-4 px-4">
+      <SidebarHeader className="border-b border-sidebar-border py-4 px-4">
         <div className="flex items-center gap-3">
-          <img src={alNaboodahLogo} alt="Al Naboodah" className="h-10 w-auto object-contain rounded" style={{ backgroundColor: 'white', padding: '2px' }} />
+          <img src={alNaboodahLogo} alt="Al Naboodah" className="h-10 w-auto object-contain" />
           <div className="flex flex-col flex-1 overflow-hidden">
-            <span className="truncate font-bold text-sm tracking-tight" style={{ color: 'white' }}>InfraTrack</span>
-            <span className="truncate text-[10px] font-medium uppercase tracking-wider" style={{ color: 'rgba(255, 255, 255, 0.5)' }}>PMO System</span>
+            <span className="truncate font-bold text-sm tracking-tight text-sidebar-foreground">InfraTrack</span>
+            <span className="truncate text-[10px] text-sidebar-foreground/50 font-medium uppercase tracking-wider">PMO System</span>
           </div>
         </div>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel className="text-xs uppercase tracking-wider font-semibold mt-4 mb-2 px-4" style={{ color: 'rgba(255, 255, 255, 0.4)' }}>
+          <SidebarGroupLabel className="text-xs uppercase tracking-wider font-semibold text-sidebar-foreground/40 mt-4 mb-2 px-4">
             Navigation
           </SidebarGroupLabel>
           <SidebarGroupContent>
@@ -109,7 +95,7 @@ export function AppSidebar() {
 
         {adminSectionItems.length > 0 && (
           <SidebarGroup>
-            <SidebarGroupLabel className="text-xs uppercase tracking-wider font-semibold mt-4 mb-2 px-4" style={{ color: 'rgba(255, 255, 255, 0.4)' }}>
+            <SidebarGroupLabel className="text-xs uppercase tracking-wider font-semibold text-sidebar-foreground/40 mt-4 mb-2 px-4">
               Administration
             </SidebarGroupLabel>
             <SidebarGroupContent>
@@ -126,4 +112,3 @@ export function AppSidebar() {
     </Sidebar>
   );
 }
-
