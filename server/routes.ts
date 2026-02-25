@@ -8,7 +8,7 @@ import type { AppRole } from "@shared/schema";
 import { runSlaCheck } from "./sla-engine";
 import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis } from "./ai-service";
 import { users } from "@shared/models/auth";
-import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectAttachments } from "@shared/schema";
+import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments } from "@shared/schema";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -578,6 +578,64 @@ export async function registerRoutes(
     } catch (err) {
       console.error("Error importing projects:", err);
       res.status(500).json({ message: "Failed to import projects" });
+    }
+  });
+
+  app.get("/api/projects/:projectId/costs", isAuthenticated, async (req: any, res) => {
+    try {
+      const projectId = Number(req.params.projectId);
+      const costs = await db.select().from(projectCosts).where(eq(projectCosts.projectId, projectId)).orderBy(projectCosts.createdAt);
+      res.json(costs);
+    } catch (err) {
+      console.error("Error fetching costs:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/projects/:projectId/costs", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      const projectId = Number(req.params.projectId);
+      const { category, description, amount, vendor, invoiceRef, costDate } = req.body;
+      if (!category || !description || amount === undefined) {
+        return res.status(400).json({ message: "Category, description, and amount are required" });
+      }
+      const { userId, userName } = getUserInfo(req);
+      const [cost] = await db.insert(projectCosts).values({
+        projectId,
+        category,
+        description,
+        amount: String(amount),
+        vendor: vendor || null,
+        invoiceRef: invoiceRef || null,
+        costDate: costDate ? new Date(costDate) : new Date(),
+        addedBy: userId,
+        addedByName: userName,
+      }).returning();
+      const allCosts = await db.select().from(projectCosts).where(eq(projectCosts.projectId, projectId));
+      const totalCost = allCosts.reduce((sum, c) => sum + Number(c.amount), 0);
+      await db.update(projects).set({ actualCost: String(totalCost), updatedAt: new Date() }).where(eq(projects.id, projectId));
+      await storage.createActivityLog({ userId, userName, action: "add_cost", entityType: "project", entityId: projectId, details: `Added cost "${description}" - AED ${Number(amount).toLocaleString()}` });
+      res.status(201).json(cost);
+    } catch (err) {
+      console.error("Error adding cost:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/costs/:id", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      const [cost] = await db.select().from(projectCosts).where(eq(projectCosts.id, Number(req.params.id)));
+      if (!cost) return res.status(404).json({ message: "Cost entry not found" });
+      await db.delete(projectCosts).where(eq(projectCosts.id, cost.id));
+      const remainingCosts = await db.select().from(projectCosts).where(eq(projectCosts.projectId, cost.projectId));
+      const totalCost = remainingCosts.reduce((sum, c) => sum + Number(c.amount), 0);
+      await db.update(projects).set({ actualCost: String(totalCost), updatedAt: new Date() }).where(eq(projects.id, cost.projectId));
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "delete_cost", entityType: "project", entityId: cost.projectId, details: `Deleted cost "${cost.description}" - AED ${Number(cost.amount).toLocaleString()}` });
+      res.json({ message: "Cost entry deleted" });
+    } catch (err) {
+      console.error("Error deleting cost:", err);
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 

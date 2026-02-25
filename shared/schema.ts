@@ -208,6 +208,20 @@ export const projectTemplates = pgTable("project_templates", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const projectCosts = pgTable("project_costs", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  category: text("category").notNull(),
+  description: text("description").notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  vendor: text("vendor"),
+  invoiceRef: text("invoice_ref"),
+  costDate: timestamp("cost_date").defaultNow(),
+  addedBy: varchar("added_by"),
+  addedByName: text("added_by_name"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const projectAttachments = pgTable("project_attachments", {
   id: serial("id").primaryKey(),
   projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
@@ -339,6 +353,8 @@ export type InsertNotification = z.infer<typeof insertNotificationSchema>;
 
 export type ProjectTemplate = typeof projectTemplates.$inferSelect;
 export type InsertProjectTemplate = z.infer<typeof insertProjectTemplateSchema>;
+
+export type ProjectCost = typeof projectCosts.$inferSelect;
 
 export type ProjectAttachment = typeof projectAttachments.$inferSelect;
 

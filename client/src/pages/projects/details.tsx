@@ -12,7 +12,7 @@ import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Cl
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import type { Comment, SubTask, ProjectRisk, ContractorPenalty, ProjectAttachment } from "@shared/schema";
+import type { Comment, SubTask, ProjectRisk, ContractorPenalty, ProjectCost, ProjectAttachment } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -41,7 +41,6 @@ const editProjectSchema = z.object({
   actualStartDate: z.string().optional(),
   actualEndDate: z.string().optional(),
   approvedBudget: z.coerce.number().min(0),
-  actualCost: z.coerce.number().min(0).optional(),
   percentComplete: z.coerce.number().min(0).max(100).optional(),
   status: z.string().min(1),
   ragStatus: z.string().min(1),
@@ -102,6 +101,263 @@ const projectRiskSchema = z.object({
   status: z.string().min(1),
   mitigationPlan: z.string().optional(),
 });
+
+const COST_CATEGORIES = [
+  "Materials & Equipment",
+  "Labor & Manpower",
+  "Subcontractor",
+  "Consultancy & Design",
+  "Permits & Approvals",
+  "Transportation & Logistics",
+  "IT & Technology",
+  "Utilities & Services",
+  "Contingency",
+  "Other",
+];
+
+function CostsSection({ projectId, approvedBudget }: { projectId: number; approvedBudget: number }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [addOpen, setAddOpen] = useState(false);
+  const [category, setCategory] = useState(COST_CATEGORIES[0]);
+  const [description, setDescription] = useState("");
+  const [amount, setAmount] = useState("");
+  const [vendor, setVendor] = useState("");
+  const [invoiceRef, setInvoiceRef] = useState("");
+  const [costDate, setCostDate] = useState(new Date().toISOString().split("T")[0]);
+
+  const { data: costs, isLoading } = useQuery<ProjectCost[]>({
+    queryKey: ["/api/projects", projectId, "costs"],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${projectId}/costs`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch costs");
+      return res.json();
+    },
+  });
+
+  const addCostMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", `/api/projects/${projectId}/costs`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "costs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
+      toast({ title: "Cost added" });
+      setAddOpen(false);
+      setDescription("");
+      setAmount("");
+      setVendor("");
+      setInvoiceRef("");
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const deleteCostMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/costs/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "costs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
+      toast({ title: "Cost entry deleted" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Delete failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const totalCost = costs?.reduce((sum, c) => sum + Number(c.amount), 0) || 0;
+  const variance = approvedBudget - totalCost;
+  const usagePercent = approvedBudget > 0 ? (totalCost / approvedBudget) * 100 : 0;
+
+  const costsByCategory: Record<string, number> = {};
+  costs?.forEach((c) => {
+    costsByCategory[c.category] = (costsByCategory[c.category] || 0) + Number(c.amount);
+  });
+
+  const handleAddCost = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!description.trim() || !amount.trim()) {
+      toast({ title: "Error", description: "Description and amount are required", variant: "destructive" });
+      return;
+    }
+    addCostMutation.mutate({ category, description: description.trim(), amount: Number(amount), vendor: vendor.trim() || null, invoiceRef: invoiceRef.trim() || null, costDate });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h2 className="text-lg font-bold">Cost Tracker</h2>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}>
+          <DialogTrigger asChild>
+            <Button size="sm" data-testid="button-add-cost">
+              <Plus className="w-4 h-4 mr-2" /> Add Cost
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-lg rounded-2xl">
+            <DialogHeader>
+              <DialogTitle className="font-display">Add Cost Entry</DialogTitle>
+              <DialogDescription>Record a new cost against this project.</DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleAddCost} className="space-y-4 pt-2">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="cost-category">Category</Label>
+                  <Select value={category} onValueChange={setCategory}>
+                    <SelectTrigger data-testid="select-cost-category"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {COST_CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cost-amount">Amount (AED)</Label>
+                  <Input id="cost-amount" type="number" step="0.01" min="0" data-testid="input-cost-amount" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cost-description">Description</Label>
+                <Input id="cost-description" data-testid="input-cost-description" value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. Steel reinforcement for foundation" />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="cost-vendor">Vendor</Label>
+                  <Input id="cost-vendor" data-testid="input-cost-vendor" value={vendor} onChange={e => setVendor(e.target.value)} placeholder="Optional" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cost-invoice">Invoice Ref</Label>
+                  <Input id="cost-invoice" data-testid="input-cost-invoice" value={invoiceRef} onChange={e => setInvoiceRef(e.target.value)} placeholder="Optional" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cost-date">Date</Label>
+                  <Input id="cost-date" type="date" data-testid="input-cost-date" value={costDate} onChange={e => setCostDate(e.target.value)} />
+                </div>
+              </div>
+              <DialogFooter className="pt-2">
+                <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
+                <Button type="submit" disabled={addCostMutation.isPending} data-testid="button-submit-cost">
+                  {addCostMutation.isPending ? "Adding..." : "Add Cost"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card className="rounded-2xl shadow-sm border">
+          <CardContent className="p-5 text-center">
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-1">Total Cost</p>
+            <p className="text-2xl font-bold text-foreground" data-testid="text-total-cost">AED {totalCost.toLocaleString()}</p>
+            <p className="text-xs text-muted-foreground mt-1">{costs?.length || 0} entries</p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl shadow-sm border">
+          <CardContent className="p-5 text-center">
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-1">Budget Usage</p>
+            <p className={`text-2xl font-bold ${usagePercent > 100 ? 'text-red-600' : usagePercent > 80 ? 'text-amber-600' : 'text-emerald-600'}`}>
+              {usagePercent.toFixed(1)}%
+            </p>
+            <div className="w-full bg-muted rounded-full h-2 mt-2">
+              <div className={`h-2 rounded-full transition-all ${usagePercent > 100 ? 'bg-red-500' : usagePercent > 80 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(usagePercent, 100)}%` }} />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl shadow-sm border">
+          <CardContent className="p-5 text-center">
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-1">Variance</p>
+            <p className={`text-2xl font-bold ${variance < 0 ? 'text-red-600' : 'text-emerald-600'}`} data-testid="text-cost-variance">
+              {variance < 0 ? '-' : ''}AED {Math.abs(variance).toLocaleString()}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">{variance < 0 ? 'Over budget' : 'Under budget'}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {Object.keys(costsByCategory).length > 0 && (
+        <Card className="rounded-2xl shadow-sm border">
+          <CardContent className="p-5">
+            <p className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-3">Cost by Category</p>
+            <div className="space-y-2">
+              {Object.entries(costsByCategory).sort((a, b) => b[1] - a[1]).map(([cat, catTotal]) => (
+                <div key={cat} className="flex items-center justify-between">
+                  <span className="text-sm text-foreground">{cat}</span>
+                  <div className="flex items-center gap-3">
+                    <div className="w-32 bg-muted rounded-full h-2">
+                      <div className="h-2 rounded-full bg-primary transition-all" style={{ width: `${totalCost > 0 ? (catTotal / totalCost) * 100 : 0}%` }} />
+                    </div>
+                    <span className="text-sm font-medium text-foreground w-28 text-right">AED {catTotal.toLocaleString()}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="rounded-2xl shadow-sm border">
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="p-8 space-y-3">
+              {[1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full" />)}
+            </div>
+          ) : !costs || costs.length === 0 ? (
+            <div className="p-12 text-center text-muted-foreground">
+              <DollarSign className="w-10 h-10 mx-auto mb-3 opacity-30" />
+              <p className="font-medium">No cost entries yet</p>
+              <p className="text-sm mt-1">Click "Add Cost" to start recording project costs.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b bg-muted/30">
+                    <th className="p-3 text-xs font-semibold text-muted-foreground uppercase">Date</th>
+                    <th className="p-3 text-xs font-semibold text-muted-foreground uppercase">Category</th>
+                    <th className="p-3 text-xs font-semibold text-muted-foreground uppercase">Description</th>
+                    <th className="p-3 text-xs font-semibold text-muted-foreground uppercase">Vendor</th>
+                    <th className="p-3 text-xs font-semibold text-muted-foreground uppercase">Invoice</th>
+                    <th className="p-3 text-xs font-semibold text-muted-foreground uppercase text-right">Amount</th>
+                    <th className="p-3 text-xs font-semibold text-muted-foreground uppercase">Added By</th>
+                    <th className="p-3 w-10"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {costs.map(cost => (
+                    <tr key={cost.id} className="hover:bg-muted/20 transition-colors" data-testid={`row-cost-${cost.id}`}>
+                      <td className="p-3 text-sm text-foreground whitespace-nowrap">{cost.costDate ? format(new Date(cost.costDate), "MMM dd, yyyy") : "—"}</td>
+                      <td className="p-3"><Badge variant="outline" className="text-xs">{cost.category}</Badge></td>
+                      <td className="p-3 text-sm text-foreground">{cost.description}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{cost.vendor || "—"}</td>
+                      <td className="p-3 text-sm text-muted-foreground font-mono">{cost.invoiceRef || "—"}</td>
+                      <td className="p-3 text-sm font-semibold text-foreground text-right whitespace-nowrap">AED {Number(cost.amount).toLocaleString()}</td>
+                      <td className="p-3 text-xs text-muted-foreground">{cost.addedByName || "—"}</td>
+                      <td className="p-3">
+                        <Button variant="ghost" size="icon" onClick={() => deleteCostMutation.mutate(cost.id)} disabled={deleteCostMutation.isPending} data-testid={`button-delete-cost-${cost.id}`}>
+                          <Trash2 className="w-4 h-4 text-red-500" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-muted/30 font-semibold">
+                    <td colSpan={5} className="p-3 text-sm text-foreground text-right">Total</td>
+                    <td className="p-3 text-sm text-foreground text-right whitespace-nowrap">AED {totalCost.toLocaleString()}</td>
+                    <td colSpan={2}></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
 
 export default function ProjectDetails() {
   const params = useParams();
@@ -189,7 +445,7 @@ export default function ProjectDetails() {
 
       <Tabs defaultValue="overview" className="w-full">
         <TabsList className="bg-card border shadow-sm p-1 rounded-xl w-full flex overflow-x-auto justify-start h-auto">
-          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Attachments", "Alerts", "Comments"].map(tab => (
+          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Costs", "Attachments", "Alerts", "Comments"].map(tab => (
             <TabsTrigger
               key={tab}
               value={tab.toLowerCase().replace(/ & /g, '-').replace(/ /g, '-')}
@@ -522,6 +778,10 @@ export default function ProjectDetails() {
           <PenaltyLedgerSection projectId={id} penalties={project.contractorPenalties || []} />
         </TabsContent>
 
+        <TabsContent value="costs" className="mt-6 space-y-4">
+          <CostsSection projectId={id} approvedBudget={Number(project.approvedBudget)} />
+        </TabsContent>
+
         <TabsContent value="attachments" className="mt-6 space-y-4">
           <AttachmentsSection projectId={id} />
         </TabsContent>
@@ -568,7 +828,6 @@ export default function ProjectDetails() {
             actualEndDate: data.actualEndDate ? new Date(data.actualEndDate) : null,
             targetGoLiveDate: data.targetGoLiveDate ? new Date(data.targetGoLiveDate) : null,
             approvedBudget: String(data.approvedBudget),
-            actualCost: data.actualCost !== undefined ? String(data.actualCost) : undefined,
           };
           updateProject({ id, updates }, {
             onSuccess: () => { setEditOpen(false); toast({ title: "Project updated" }); },
@@ -599,7 +858,6 @@ function EditProjectDialog({ project, open, onOpenChange, onSubmit, isPending }:
       actualStartDate: toDateStr(project.actualStartDate),
       actualEndDate: toDateStr(project.actualEndDate),
       approvedBudget: Number(project.approvedBudget),
-      actualCost: Number((project as any).actualCost || 0),
       percentComplete: project.percentComplete || 0,
       status: project.status,
       ragStatus: project.ragStatus,
@@ -688,9 +946,6 @@ function EditProjectDialog({ project, open, onOpenChange, onSubmit, isPending }:
               )} />
               <FormField control={form.control} name="approvedBudget" render={({ field }) => (
                 <FormItem><FormLabel>Budget (AED)</FormLabel><FormControl><Input type="number" step="0.01" {...field} /></FormControl><FormMessage /></FormItem>
-              )} />
-              <FormField control={form.control} name="actualCost" render={({ field }) => (
-                <FormItem><FormLabel>Actual Cost (AED)</FormLabel><FormControl><Input type="number" step="0.01" data-testid="input-actual-cost" {...field} /></FormControl><FormMessage /></FormItem>
               )} />
               <FormField control={form.control} name="percentComplete" render={({ field }) => (
                 <FormItem><FormLabel>% Complete ({field.value || 0}%)</FormLabel><FormControl><Input type="range" min="0" max="100" step="5" {...field} className="accent-primary" /></FormControl><FormMessage /></FormItem>
