@@ -41,6 +41,7 @@ const editProjectSchema = z.object({
   actualStartDate: z.string().optional(),
   actualEndDate: z.string().optional(),
   approvedBudget: z.coerce.number().min(0),
+  actualCost: z.coerce.number().min(0).optional(),
   percentComplete: z.coerce.number().min(0).max(100).optional(),
   status: z.string().min(1),
   ragStatus: z.string().min(1),
@@ -166,11 +167,22 @@ export default function ProjectDetails() {
             <h1 className="text-3xl md:text-4xl font-bold text-foreground tracking-tight">{project.name}</h1>
             <p className="text-muted-foreground max-w-3xl">{project.description || "No description provided."}</p>
           </div>
-          <div className="bg-background rounded-2xl p-6 border shadow-lg shadow-black/5 text-center min-w-[200px]">
+          <div className="bg-background rounded-2xl p-6 border shadow-lg shadow-black/5 text-center min-w-[220px]">
             <p className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-1">Budget</p>
-            <p className="text-2xl font-bold text-foreground">
+            <p className="text-2xl font-bold text-foreground" data-testid="text-approved-budget">
               AED {Number(project.approvedBudget).toLocaleString()}
             </p>
+            {Number((project as any).actualCost || 0) > 0 && (
+              <div className="mt-2 pt-2 border-t">
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-0.5">Actual Cost</p>
+                <p className={`text-lg font-bold ${Number((project as any).actualCost) > Number(project.approvedBudget) ? 'text-red-600' : 'text-emerald-600'}`} data-testid="text-actual-cost">
+                  AED {Number((project as any).actualCost).toLocaleString()}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {((Number((project as any).actualCost) / Number(project.approvedBudget)) * 100).toFixed(1)}% of budget
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -214,6 +226,8 @@ export default function ProjectDetails() {
             <InfoCard icon={<Calendar />} label="Planned End" value={format(new Date(project.plannedEndDate), 'MMM dd, yyyy')} />
             <InfoCard icon={<Calendar className="text-green-500" />} label="Actual Start" value={project.actualStartDate ? format(new Date(project.actualStartDate), 'MMM dd, yyyy') : 'Not started'} />
             <InfoCard icon={<Calendar className="text-green-500" />} label="Actual End" value={project.actualEndDate ? format(new Date(project.actualEndDate), 'MMM dd, yyyy') : 'Ongoing'} />
+            <InfoCard icon={<DollarSign className="text-emerald-500" />} label="Approved Budget" value={`AED ${Number(project.approvedBudget).toLocaleString()}`} />
+            <InfoCard icon={<DollarSign className={Number((project as any).actualCost || 0) > Number(project.approvedBudget) ? "text-red-500" : "text-blue-500"} />} label="Actual Cost" value={Number((project as any).actualCost || 0) > 0 ? `AED ${Number((project as any).actualCost).toLocaleString()}` : 'Not recorded'} />
           </div>
         </TabsContent>
 
@@ -550,6 +564,7 @@ export default function ProjectDetails() {
             actualEndDate: data.actualEndDate ? new Date(data.actualEndDate) : null,
             targetGoLiveDate: data.targetGoLiveDate ? new Date(data.targetGoLiveDate) : null,
             approvedBudget: String(data.approvedBudget),
+            actualCost: data.actualCost !== undefined ? String(data.actualCost) : undefined,
           };
           updateProject({ id, updates }, {
             onSuccess: () => { setEditOpen(false); toast({ title: "Project updated" }); },
@@ -580,6 +595,7 @@ function EditProjectDialog({ project, open, onOpenChange, onSubmit, isPending }:
       actualStartDate: toDateStr(project.actualStartDate),
       actualEndDate: toDateStr(project.actualEndDate),
       approvedBudget: Number(project.approvedBudget),
+      actualCost: Number((project as any).actualCost || 0),
       percentComplete: project.percentComplete || 0,
       status: project.status,
       ragStatus: project.ragStatus,
@@ -668,6 +684,9 @@ function EditProjectDialog({ project, open, onOpenChange, onSubmit, isPending }:
               )} />
               <FormField control={form.control} name="approvedBudget" render={({ field }) => (
                 <FormItem><FormLabel>Budget (AED)</FormLabel><FormControl><Input type="number" step="0.01" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+              <FormField control={form.control} name="actualCost" render={({ field }) => (
+                <FormItem><FormLabel>Actual Cost (AED)</FormLabel><FormControl><Input type="number" step="0.01" data-testid="input-actual-cost" {...field} /></FormControl><FormMessage /></FormItem>
               )} />
               <FormField control={form.control} name="percentComplete" render={({ field }) => (
                 <FormItem><FormLabel>% Complete ({field.value || 0}%)</FormLabel><FormControl><Input type="range" min="0" max="100" step="5" {...field} className="accent-primary" /></FormControl><FormMessage /></FormItem>

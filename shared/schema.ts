@@ -52,6 +52,7 @@ export const projects = pgTable("projects", {
   actualStartDate: timestamp("actual_start_date"),
   actualEndDate: timestamp("actual_end_date"),
   approvedBudget: decimal("approved_budget", { precision: 15, scale: 2 }).notNull(),
+  actualCost: decimal("actual_cost", { precision: 15, scale: 2 }).default("0"),
   percentComplete: integer("percent_complete").default(0),
   status: text("status").notNull().default("Pending"),
   ragStatus: text("rag_status").notNull().default("Green"),
