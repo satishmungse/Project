@@ -2,6 +2,7 @@ import { Briefcase, LayoutDashboard, Users, AlertTriangle, ShieldCheck, ScrollTe
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
+import alNaboodahLogo from "@assets/Al_Naboodah_logo_(1)_1772034534270.png";
 import {
   Sidebar,
   SidebarContent,
@@ -84,9 +85,7 @@ export function AppSidebar() {
     <Sidebar variant="sidebar" collapsible="icon">
       <SidebarHeader className="border-b border-white/10 py-4 px-4">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: 'hsl(221 83% 53%)' }}>
-            <ActivityIcon className="h-5 w-5" style={{ color: 'white' }} />
-          </div>
+          <img src={alNaboodahLogo} alt="Al Naboodah" className="h-10 w-auto object-contain rounded" style={{ backgroundColor: 'white', padding: '2px' }} />
           <div className="flex flex-col flex-1 overflow-hidden">
             <span className="truncate font-bold text-sm tracking-tight" style={{ color: 'white' }}>InfraTrack</span>
             <span className="truncate text-[10px] font-medium uppercase tracking-wider" style={{ color: 'rgba(255, 255, 255, 0.5)' }}>PMO System</span>
@@ -128,21 +127,3 @@ export function AppSidebar() {
   );
 }
 
-function ActivityIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-    </svg>
-  )
-}

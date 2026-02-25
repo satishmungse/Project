@@ -12,7 +12,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { LogOut, User } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import NotFound from "@/pages/not-found";
-import Landing from "@/pages/landing";
 
 import Dashboard from "@/pages/dashboard";
 import ProjectsList from "@/pages/projects";
@@ -117,7 +116,16 @@ function AppContent() {
   }
 
   if (!user) {
-    return <Landing />;
+    window.location.href = "/api/login";
+    return (
+      <div className="h-screen w-screen flex items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-4">
+          <Skeleton className="h-10 w-10 rounded-full" />
+          <Skeleton className="h-4 w-32" />
+          <p className="text-sm text-muted-foreground">Redirecting to sign in...</p>
+        </div>
+      </div>
+    );
   }
 
   return <AuthenticatedApp />;
