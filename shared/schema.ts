@@ -44,11 +44,14 @@ export const projects = pgTable("projects", {
   priority: text("priority").notNull().default("Medium"),
   sponsor: text("sponsor").notNull(),
   pmoOwner: text("pmo_owner").notNull(),
+  location: text("location"),
+  targetGoLiveDate: timestamp("target_go_live_date"),
   plannedStartDate: timestamp("planned_start_date").notNull(),
   plannedEndDate: timestamp("planned_end_date").notNull(),
   actualStartDate: timestamp("actual_start_date"),
   actualEndDate: timestamp("actual_end_date"),
   approvedBudget: decimal("approved_budget", { precision: 15, scale: 2 }).notNull(),
+  percentComplete: integer("percent_complete").default(0),
   status: text("status").notNull().default("Pending"),
   ragStatus: text("rag_status").notNull().default("Green"),
   description: text("description"),
@@ -90,6 +93,7 @@ export const stages = pgTable("stages", {
   actualStartDate: timestamp("actual_start_date"),
   actualEndDate: timestamp("actual_end_date"),
   status: text("status").notNull().default("Pending"),
+  percentComplete: integer("percent_complete").default(0),
   delayDays: integer("delay_days").default(0),
   delayReason: text("delay_reason"),
   responsibleParty: text("responsible_party"),
@@ -132,6 +136,9 @@ export const subTasks = pgTable("sub_tasks", {
   assignee: text("assignee"),
   estimatedCost: decimal("estimated_cost", { precision: 15, scale: 2 }),
   actualCost: decimal("actual_cost", { precision: 15, scale: 2 }),
+  slaWorkingDays: integer("sla_working_days"),
+  slaStatus: text("sla_status").default("N/A"),
+  percentComplete: integer("percent_complete").default(0),
   plannedStartDate: timestamp("planned_start_date"),
   plannedEndDate: timestamp("planned_end_date"),
   actualStartDate: timestamp("actual_start_date"),
@@ -157,6 +164,48 @@ export const projectRisks = pgTable("project_risks", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export const contractorPenalties = pgTable("contractor_penalties", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  contractorName: text("contractor_name").notNull(),
+  contractValue: decimal("contract_value", { precision: 15, scale: 2 }).notNull(),
+  penaltyRuleType: text("penalty_rule_type").notNull().default("per_day"),
+  penaltyRate: decimal("penalty_rate", { precision: 10, scale: 4 }).notNull(),
+  penaltyCap: decimal("penalty_cap", { precision: 15, scale: 2 }),
+  gracePeriodDays: integer("grace_period_days").default(0),
+  accruedPenalty: decimal("accrued_penalty", { precision: 15, scale: 2 }).default("0"),
+  certifiedPenalty: decimal("certified_penalty", { precision: 15, scale: 2 }).default("0"),
+  recoveredPenalty: decimal("recovered_penalty", { precision: 15, scale: 2 }).default("0"),
+  waivedPenalty: decimal("waived_penalty", { precision: 15, scale: 2 }).default("0"),
+  waiverReason: text("waiver_reason"),
+  waiverApprovedBy: text("waiver_approved_by"),
+  status: text("status").notNull().default("Active"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  type: text("type").notNull(),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  link: text("link"),
+  isRead: boolean("is_read").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const projectTemplates = pgTable("project_templates", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  projectType: text("project_type").notNull(),
+  description: text("description"),
+  stagesJson: text("stages_json").notNull(),
+  createdBy: varchar("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const projectsRelations = relations(projects, ({ many }) => ({
   stakeholders: many(projectStakeholders),
   stages: many(stages),
@@ -165,6 +214,7 @@ export const projectsRelations = relations(projects, ({ many }) => ({
   comments: many(comments),
   risks: many(projectRisks),
   subTasks: many(subTasks),
+  contractorPenalties: many(contractorPenalties),
 }));
 
 export const stakeholdersRelations = relations(stakeholders, ({ many }) => ({
@@ -195,6 +245,10 @@ export const projectRisksRelations = relations(projectRisks, ({ one }) => ({
   project: one(projects, { fields: [projectRisks.projectId], references: [projects.id] }),
 }));
 
+export const contractorPenaltiesRelations = relations(contractorPenalties, ({ one }) => ({
+  project: one(projects, { fields: [contractorPenalties.projectId], references: [projects.id] }),
+}));
+
 export const alertsRelations = relations(alerts, ({ one }) => ({
   project: one(projects, { fields: [alerts.projectId], references: [projects.id] }),
   stage: one(stages, { fields: [alerts.stageId], references: [stages.id] }),
@@ -219,6 +273,9 @@ export const insertFinancialImpactSchema = createInsertSchema(financialImpacts).
 export const insertCommentSchema = createInsertSchema(comments).omit({ id: true, createdAt: true, userId: true, userName: true });
 export const insertSubTaskSchema = createInsertSchema(subTasks).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertProjectRiskSchema = createInsertSchema(projectRisks).omit({ id: true, createdAt: true, updatedAt: true, triggeredDays: true, triggeredCost: true });
+export const insertContractorPenaltySchema = createInsertSchema(contractorPenalties).omit({ id: true, createdAt: true, updatedAt: true, accruedPenalty: true, certifiedPenalty: true, recoveredPenalty: true, waivedPenalty: true, waiverReason: true, waiverApprovedBy: true });
+export const insertNotificationSchema = createInsertSchema(notifications).omit({ id: true, createdAt: true, isRead: true });
+export const insertProjectTemplateSchema = createInsertSchema(projectTemplates).omit({ id: true, createdAt: true });
 
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = z.infer<typeof insertProjectSchema>;
@@ -260,6 +317,15 @@ export type InsertProjectRisk = z.infer<typeof insertProjectRiskSchema>;
 export type CreateProjectRiskRequest = InsertProjectRisk;
 export type UpdateProjectRiskRequest = Partial<InsertProjectRisk>;
 
+export type ContractorPenalty = typeof contractorPenalties.$inferSelect;
+export type InsertContractorPenalty = z.infer<typeof insertContractorPenaltySchema>;
+
+export type Notification = typeof notifications.$inferSelect;
+export type InsertNotification = z.infer<typeof insertNotificationSchema>;
+
+export type ProjectTemplate = typeof projectTemplates.$inferSelect;
+export type InsertProjectTemplate = z.infer<typeof insertProjectTemplateSchema>;
+
 export type UserRole = typeof userRoles.$inferSelect;
 export type ActivityLog = typeof activityLogs.$inferSelect;
 
@@ -275,6 +341,7 @@ export interface ProjectWithDetails extends Project {
   financialImpacts?: FinancialImpact[];
   comments?: Comment[];
   risks?: ProjectRisk[];
+  contractorPenalties?: ContractorPenalty[];
 }
 
 export interface DashboardStats {
@@ -283,6 +350,8 @@ export interface DashboardStats {
   delayedProjects: number;
   totalDelayDays: number;
   totalFinancialImpact: string;
+  totalPenaltiesAccrued: string;
+  totalPenaltiesRecovered: string;
   redProjects: number;
   amberProjects: number;
   greenProjects: number;

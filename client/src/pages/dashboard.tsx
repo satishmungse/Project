@@ -82,6 +82,25 @@ export default function Dashboard() {
         />
       </div>
 
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <StatsCard 
+          title="Penalties Accrued" 
+          value={`AED ${Number(stats?.totalPenaltiesAccrued || 0).toLocaleString()}`} 
+          subtitle="Total contractor penalties"
+          icon={<DollarSign className="w-5 h-5 text-orange-500" />} 
+          className="bg-orange-50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-900/50"
+          data-testid="stat-penalties-accrued"
+        />
+        <StatsCard 
+          title="Penalties Recovered" 
+          value={`AED ${Number(stats?.totalPenaltiesRecovered || 0).toLocaleString()}`} 
+          subtitle="Recovered from contractors"
+          icon={<DollarSign className="w-5 h-5 text-emerald-500" />} 
+          className="bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50"
+          data-testid="stat-penalties-recovered"
+        />
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="shadow-lg shadow-black/5 rounded-2xl hover-elevate overflow-visible">
           <CardHeader>
@@ -138,6 +157,108 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {projects && projects.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card className="rounded-2xl shadow-sm border">
+            <CardHeader>
+              <CardTitle className="font-display flex items-center gap-2 text-base">
+                <AlertTriangle className="w-4 h-4 text-amber-500" />
+                Projects at Risk
+              </CardTitle>
+              <CardDescription>Active projects with delays approaching deadlines</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {(() => {
+                const now = new Date();
+                const atRisk = (projects || []).filter((p: ProjectWithDetails) => {
+                  if (p.status === 'Completed' || p.status === 'Cancelled') return false;
+                  const totalDelay = (p.stages || []).reduce((s: number, st: any) => s + (st.delayDays || 0), 0);
+                  return totalDelay > 0;
+                }).sort((a: ProjectWithDetails, b: ProjectWithDetails) => {
+                  const daysA = new Date(a.plannedEndDate).getTime() - now.getTime();
+                  const daysB = new Date(b.plannedEndDate).getTime() - now.getTime();
+                  return daysA - daysB;
+                }).slice(0, 8);
+                
+                if (atRisk.length === 0) return <p className="text-sm text-muted-foreground text-center py-4">No at-risk projects</p>;
+                return (
+                  <div className="space-y-2">
+                    {atRisk.map((p: ProjectWithDetails) => {
+                      const daysToEnd = Math.ceil((new Date(p.plannedEndDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+                      const totalDelay = (p.stages || []).reduce((s: number, st: any) => s + (st.delayDays || 0), 0);
+                      return (
+                        <Link key={p.id} href={`/projects/${p.id}`}>
+                          <div className="flex items-center justify-between p-3 bg-muted/30 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer" data-testid={`risk-project-${p.id}`}>
+                            <div className="flex items-center gap-3 min-w-0">
+                              <RagBadge status={p.ragStatus} />
+                              <div className="min-w-0">
+                                <p className="font-medium text-sm truncate">{p.name}</p>
+                                <p className="text-xs text-muted-foreground">{p.projectId}</p>
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="text-sm font-bold text-red-600">+{totalDelay}d delay</p>
+                              <p className="text-xs text-muted-foreground">{daysToEnd > 0 ? `${daysToEnd}d to deadline` : `${Math.abs(daysToEnd)}d overdue`}</p>
+                            </div>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-2xl shadow-sm border">
+            <CardHeader>
+              <CardTitle className="font-display flex items-center gap-2 text-base">
+                <Users className="w-4 h-4 text-blue-500" />
+                Top Delayed Stakeholders
+              </CardTitle>
+              <CardDescription>Stakeholders ranked by total delay days across owned stages</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {(() => {
+                const stakeholderDelays: Record<string, { name: string; role: string; totalDelay: number; stageCount: number }> = {};
+                (projects || []).forEach((p: ProjectWithDetails) => {
+                  (p.stages || []).forEach((s: any) => {
+                    if (s.owner && (s.delayDays || 0) > 0) {
+                      const key = s.owner.id;
+                      if (!stakeholderDelays[key]) {
+                        stakeholderDelays[key] = { name: s.owner.name, role: s.owner.role, totalDelay: 0, stageCount: 0 };
+                      }
+                      stakeholderDelays[key].totalDelay += s.delayDays || 0;
+                      stakeholderDelays[key].stageCount += 1;
+                    }
+                  });
+                });
+                const sorted = Object.values(stakeholderDelays).sort((a, b) => b.totalDelay - a.totalDelay).slice(0, 8);
+                if (sorted.length === 0) return <p className="text-sm text-muted-foreground text-center py-4">No delays attributed to stakeholders</p>;
+                return (
+                  <div className="space-y-2">
+                    {sorted.map((s, i) => (
+                      <div key={i} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg" data-testid={`delayed-stakeholder-${i}`}>
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+                            {s.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <p className="font-medium text-sm">{s.name}</p>
+                            <p className="text-xs text-muted-foreground">{s.role} - {s.stageCount} stage(s)</p>
+                          </div>
+                        </div>
+                        <Badge variant="destructive" className="text-xs">{s.totalDelay} days</Badge>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       <Tabs defaultValue="projects" className="w-full">
         <TabsList className="bg-card border shadow-sm p-1 rounded-xl" data-testid="tabs-dashboard">

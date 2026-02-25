@@ -11,6 +11,9 @@ import {
   comments,
   subTasks,
   projectRisks,
+  contractorPenalties,
+  notifications,
+  projectTemplates,
   type Project,
   type CreateProjectRequest,
   type UpdateProjectRequest,
@@ -32,6 +35,12 @@ import {
   type ProjectRisk,
   type CreateProjectRiskRequest,
   type UpdateProjectRiskRequest,
+  type ContractorPenalty,
+  type InsertContractorPenalty,
+  type Notification,
+  type InsertNotification,
+  type ProjectTemplate,
+  type InsertProjectTemplate,
   type ProjectWithDetails,
   type DashboardStats,
   type UserRole,
@@ -96,6 +105,20 @@ export interface IStorage {
   createProjectRisk(data: CreateProjectRiskRequest): Promise<ProjectRisk>;
   updateProjectRisk(id: number, updates: UpdateProjectRiskRequest): Promise<ProjectRisk>;
   deleteProjectRisk(id: number): Promise<void>;
+
+  getContractorPenalties(projectId: number): Promise<ContractorPenalty[]>;
+  createContractorPenalty(data: InsertContractorPenalty): Promise<ContractorPenalty>;
+  updateContractorPenalty(id: number, updates: Partial<ContractorPenalty>): Promise<ContractorPenalty>;
+  deleteContractorPenalty(id: number): Promise<void>;
+
+  getNotifications(userId: string): Promise<Notification[]>;
+  createNotification(data: InsertNotification): Promise<Notification>;
+  markNotificationRead(id: number): Promise<void>;
+  markAllNotificationsRead(userId: string): Promise<void>;
+
+  getProjectTemplates(): Promise<ProjectTemplate[]>;
+  createProjectTemplate(data: InsertProjectTemplate): Promise<ProjectTemplate>;
+  deleteProjectTemplate(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -117,12 +140,18 @@ export class DatabaseStorage implements IStorage {
     const allStages = await db.select().from(stages);
     const totalDelayDays = allStages.reduce((sum, stage) => sum + (stage.delayDays || 0), 0);
 
+    const allPenalties = await db.select().from(contractorPenalties);
+    const totalPenaltiesAccrued = allPenalties.reduce((sum, p) => sum + parseFloat(p.accruedPenalty || "0"), 0);
+    const totalPenaltiesRecovered = allPenalties.reduce((sum, p) => sum + parseFloat(p.recoveredPenalty || "0"), 0);
+
     return {
       totalProjects: allProjects.length,
       activeProjects: activeProjects.length,
       delayedProjects: delayedProjects.length,
       totalDelayDays,
       totalFinancialImpact: totalFinancialImpact.toFixed(2),
+      totalPenaltiesAccrued: totalPenaltiesAccrued.toFixed(2),
+      totalPenaltiesRecovered: totalPenaltiesRecovered.toFixed(2),
       redProjects: allProjects.filter(p => p.ragStatus === "Red").length,
       amberProjects: allProjects.filter(p => p.ragStatus === "Amber").length,
       greenProjects: allProjects.filter(p => p.ragStatus === "Green").length,
@@ -152,6 +181,7 @@ export class DatabaseStorage implements IStorage {
         const impactsList = await db.select().from(financialImpacts).where(eq(financialImpacts.projectId, project.id));
         const subTasksList = await db.select().from(subTasks).where(eq(subTasks.projectId, project.id));
         const risksList = await db.select().from(projectRisks).where(eq(projectRisks.projectId, project.id));
+        const penaltiesList = await db.select().from(contractorPenalties).where(eq(contractorPenalties.projectId, project.id));
 
         const subTasksByStage = new Map<number, SubTask[]>();
         subTasksList.forEach(st => {
@@ -174,6 +204,7 @@ export class DatabaseStorage implements IStorage {
           alerts: alertsList,
           financialImpacts: impactsList,
           risks: risksList,
+          contractorPenalties: penaltiesList,
         };
       })
     );
@@ -202,6 +233,7 @@ export class DatabaseStorage implements IStorage {
     const impactsList = await db.select().from(financialImpacts).where(eq(financialImpacts.projectId, id));
     const subTasksList = await db.select().from(subTasks).where(eq(subTasks.projectId, id));
     const risksList = await db.select().from(projectRisks).where(eq(projectRisks.projectId, id));
+    const penaltiesList = await db.select().from(contractorPenalties).where(eq(contractorPenalties.projectId, id));
 
     const subTasksByStage = new Map<number, SubTask[]>();
     subTasksList.forEach(st => {
@@ -224,6 +256,7 @@ export class DatabaseStorage implements IStorage {
       alerts: alertsList,
       financialImpacts: impactsList,
       risks: risksList,
+      contractorPenalties: penaltiesList,
     };
   }
 
@@ -516,6 +549,58 @@ export class DatabaseStorage implements IStorage {
 
   async deleteProjectRisk(id: number): Promise<void> {
     await db.delete(projectRisks).where(eq(projectRisks.id, id));
+  }
+
+  async getContractorPenalties(projectId: number): Promise<ContractorPenalty[]> {
+    return await db.select().from(contractorPenalties).where(eq(contractorPenalties.projectId, projectId)).orderBy(desc(contractorPenalties.createdAt));
+  }
+
+  async createContractorPenalty(data: InsertContractorPenalty): Promise<ContractorPenalty> {
+    const [created] = await db.insert(contractorPenalties).values(data).returning();
+    return created;
+  }
+
+  async updateContractorPenalty(id: number, updates: Partial<ContractorPenalty>): Promise<ContractorPenalty> {
+    const [updated] = await db
+      .update(contractorPenalties)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(contractorPenalties.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteContractorPenalty(id: number): Promise<void> {
+    await db.delete(contractorPenalties).where(eq(contractorPenalties.id, id));
+  }
+
+  async getNotifications(userId: string): Promise<Notification[]> {
+    return await db.select().from(notifications).where(eq(notifications.userId, userId)).orderBy(desc(notifications.createdAt));
+  }
+
+  async createNotification(data: InsertNotification): Promise<Notification> {
+    const [created] = await db.insert(notifications).values(data).returning();
+    return created;
+  }
+
+  async markNotificationRead(id: number): Promise<void> {
+    await db.update(notifications).set({ isRead: true }).where(eq(notifications.id, id));
+  }
+
+  async markAllNotificationsRead(userId: string): Promise<void> {
+    await db.update(notifications).set({ isRead: true }).where(eq(notifications.userId, userId));
+  }
+
+  async getProjectTemplates(): Promise<ProjectTemplate[]> {
+    return await db.select().from(projectTemplates).orderBy(desc(projectTemplates.createdAt));
+  }
+
+  async createProjectTemplate(data: InsertProjectTemplate): Promise<ProjectTemplate> {
+    const [created] = await db.insert(projectTemplates).values(data).returning();
+    return created;
+  }
+
+  async deleteProjectTemplate(id: number): Promise<void> {
+    await db.delete(projectTemplates).where(eq(projectTemplates.id, id));
   }
 }
 

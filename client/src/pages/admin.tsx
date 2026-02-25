@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -13,9 +13,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X, FileText, Plus, Trash2 } from "lucide-react";
 import { format } from "date-fns";
-import type { UserWithRole, AppRole, ActivityLog } from "@shared/schema";
+import type { UserWithRole, AppRole, ActivityLog, ProjectTemplate } from "@shared/schema";
 
 const ROLE_LABELS: Record<AppRole, string> = {
   admin: "Admin",
@@ -62,6 +63,10 @@ export default function Admin() {
             <Activity className="w-4 h-4 mr-2" />
             Activity Logs
           </TabsTrigger>
+          <TabsTrigger value="templates" data-testid="tab-templates">
+            <FileText className="w-4 h-4 mr-2" />
+            Templates
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
@@ -72,6 +77,9 @@ export default function Admin() {
         </TabsContent>
         <TabsContent value="activity" className="mt-6">
           <ActivityLogs />
+        </TabsContent>
+        <TabsContent value="templates" className="mt-6">
+          <TemplateManagement />
         </TabsContent>
       </Tabs>
     </div>
@@ -181,8 +189,8 @@ function AccessControlMatrix() {
             </TableHeader>
             <TableBody>
               {ACCESS_MATRIX.map((section) => (
-                <>
-                  <TableRow key={`cat-${section.category}`} className="bg-muted/50">
+                <Fragment key={`cat-${section.category}`}>
+                  <TableRow className="bg-muted/50">
                     <TableCell colSpan={5} className="font-semibold text-foreground text-sm py-2">
                       {section.category}
                     </TableCell>
@@ -196,7 +204,7 @@ function AccessControlMatrix() {
                       <TableCell className="text-center"><PermissionIcon allowed={perm.viewer} /></TableCell>
                     </TableRow>
                   ))}
-                </>
+                </Fragment>
               ))}
             </TableBody>
           </Table>
@@ -682,6 +690,330 @@ function ActivityLogs() {
                     <Activity className="w-10 h-10 mx-auto mb-3 opacity-30" />
                     <p className="font-medium">No activity logs found</p>
                     <p className="text-sm">Try adjusting your filter criteria.</p>
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+interface TemplateStageRow {
+  name: string;
+  sequence: number;
+  slaWorkingDays: number;
+  ownerRole: string;
+}
+
+function CreateTemplateDialog() {
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [projectType, setProjectType] = useState("");
+  const [description, setDescription] = useState("");
+  const [stages, setStages] = useState<TemplateStageRow[]>([]);
+
+  const createMutation = useMutation({
+    mutationFn: async (data: { name: string; projectType: string; description: string; stagesJson: string }) => {
+      const res = await apiRequest("POST", "/api/templates", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/templates"] });
+      toast({ title: "Template created", description: "Project template has been saved." });
+      setOpen(false);
+      setName("");
+      setProjectType("");
+      setDescription("");
+      setStages([]);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const addStage = () => {
+    setStages((prev) => [
+      ...prev,
+      { name: "", sequence: prev.length + 1, slaWorkingDays: 5, ownerRole: "" },
+    ]);
+  };
+
+  const removeStage = (index: number) => {
+    setStages((prev) => prev.filter((_, i) => i !== index).map((s, i) => ({ ...s, sequence: i + 1 })));
+  };
+
+  const updateStage = (index: number, field: keyof TemplateStageRow, value: string | number) => {
+    setStages((prev) => prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)));
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !projectType) {
+      toast({ title: "Error", description: "Name and Project Type are required.", variant: "destructive" });
+      return;
+    }
+    if (stages.length === 0) {
+      toast({ title: "Error", description: "Add at least one stage to the template.", variant: "destructive" });
+      return;
+    }
+    const invalidStage = stages.find((s) => !s.name.trim());
+    if (invalidStage) {
+      toast({ title: "Error", description: "All stages must have a name.", variant: "destructive" });
+      return;
+    }
+    createMutation.mutate({
+      name: name.trim(),
+      projectType,
+      description: description.trim(),
+      stagesJson: JSON.stringify(stages),
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button data-testid="button-create-template" size="sm">
+          <Plus className="w-4 h-4 mr-2" />
+          Create Template
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="font-display">Create Project Template</DialogTitle>
+          <DialogDescription>Define a reusable template with predefined stages.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+          <div className="space-y-2">
+            <Label htmlFor="template-name">Template Name</Label>
+            <Input
+              id="template-name"
+              data-testid="input-template-name"
+              placeholder="e.g. Standard Fitout Template"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="template-type">Project Type</Label>
+            <Select value={projectType} onValueChange={setProjectType}>
+              <SelectTrigger data-testid="select-template-type">
+                <SelectValue placeholder="Select project type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Fitout">Fitout</SelectItem>
+                <SelectItem value="Infrastructure">Infrastructure</SelectItem>
+                <SelectItem value="IT Infrastructure">IT Infrastructure</SelectItem>
+                <SelectItem value="Branding">Branding</SelectItem>
+                <SelectItem value="Mixed">Mixed</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="template-description">Description</Label>
+            <Textarea
+              id="template-description"
+              data-testid="input-template-description"
+              placeholder="Describe when to use this template..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="resize-none"
+            />
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <Label>Stages</Label>
+              <Button type="button" variant="outline" size="sm" onClick={addStage} data-testid="button-add-template-stage">
+                <Plus className="w-4 h-4 mr-1" />
+                Add Stage
+              </Button>
+            </div>
+            {stages.length === 0 && (
+              <p className="text-sm text-muted-foreground py-4 text-center">No stages added yet. Click "Add Stage" to begin.</p>
+            )}
+            {stages.map((stage, index) => (
+              <div key={index} className="flex flex-wrap items-end gap-2 rounded-md border p-3" data-testid={`row-template-stage-${index}`}>
+                <div className="space-y-1 flex-1 min-w-[140px]">
+                  <Label className="text-xs">Stage Name</Label>
+                  <Input
+                    data-testid={`input-stage-name-${index}`}
+                    placeholder="Stage name"
+                    value={stage.name}
+                    onChange={(e) => updateStage(index, "name", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1 w-20">
+                  <Label className="text-xs">Seq.</Label>
+                  <Input
+                    data-testid={`input-stage-sequence-${index}`}
+                    type="number"
+                    min={1}
+                    value={stage.sequence}
+                    onChange={(e) => updateStage(index, "sequence", parseInt(e.target.value) || 1)}
+                  />
+                </div>
+                <div className="space-y-1 w-24">
+                  <Label className="text-xs">SLA Days</Label>
+                  <Input
+                    data-testid={`input-stage-sla-${index}`}
+                    type="number"
+                    min={1}
+                    value={stage.slaWorkingDays}
+                    onChange={(e) => updateStage(index, "slaWorkingDays", parseInt(e.target.value) || 1)}
+                  />
+                </div>
+                <div className="space-y-1 flex-1 min-w-[120px]">
+                  <Label className="text-xs">Owner Role</Label>
+                  <Input
+                    data-testid={`input-stage-owner-role-${index}`}
+                    placeholder="e.g. Contractor"
+                    value={stage.ownerRole}
+                    onChange={(e) => updateStage(index, "ownerRole", e.target.value)}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => removeStage(index)}
+                  data-testid={`button-remove-stage-${index}`}
+                >
+                  <Trash2 className="w-4 h-4 text-destructive" />
+                </Button>
+              </div>
+            ))}
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} data-testid="button-cancel-template">
+              Cancel
+            </Button>
+            <Button type="submit" disabled={createMutation.isPending} data-testid="button-submit-template">
+              {createMutation.isPending ? "Creating..." : "Create Template"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function TemplateManagement() {
+  const { toast } = useToast();
+  const { data: templates, isLoading } = useQuery<ProjectTemplate[]>({
+    queryKey: ["/api/templates"],
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/templates/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/templates"] });
+      toast({ title: "Template deleted", description: "Project template has been removed." });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const getStageCount = (stagesJson: string): number => {
+    try {
+      const parsed = JSON.parse(stagesJson);
+      return Array.isArray(parsed) ? parsed.length : 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardHeader>
+          <Skeleton className="h-6 w-48" />
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-4 flex-wrap">
+        <div>
+          <CardTitle className="font-display flex items-center gap-2 text-foreground">
+            <FileText className="w-5 h-5 text-primary" />
+            Project Templates
+          </CardTitle>
+          <CardDescription>{templates?.length || 0} templates available</CardDescription>
+        </div>
+        <CreateTemplateDialog />
+      </CardHeader>
+      <CardContent>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-foreground font-semibold">Name</TableHead>
+                <TableHead className="text-foreground font-semibold">Project Type</TableHead>
+                <TableHead className="text-foreground font-semibold">Stages</TableHead>
+                <TableHead className="text-foreground font-semibold">Created</TableHead>
+                <TableHead className="text-foreground font-semibold">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {templates?.map((template) => (
+                <TableRow key={template.id} data-testid={`row-template-${template.id}`}>
+                  <TableCell>
+                    <span data-testid={`text-template-name-${template.id}`} className="font-medium text-foreground">
+                      {template.name}
+                    </span>
+                    {template.description && (
+                      <p className="text-xs text-muted-foreground mt-0.5 max-w-xs truncate">{template.description}</p>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="secondary" data-testid={`badge-template-type-${template.id}`}>
+                      {template.projectType}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <span data-testid={`text-template-stages-${template.id}`} className="text-sm text-foreground">
+                      {getStageCount(template.stagesJson)}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span className="text-sm text-foreground">
+                      {template.createdAt ? format(new Date(template.createdAt), "MMM dd, yyyy") : "N/A"}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => deleteMutation.mutate(template.id)}
+                      disabled={deleteMutation.isPending}
+                      data-testid={`button-delete-template-${template.id}`}
+                    >
+                      <Trash2 className="w-4 h-4 text-destructive" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+              {(!templates || templates.length === 0) && (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
+                    <FileText className="w-10 h-10 mx-auto mb-3 opacity-30" />
+                    <p className="font-medium">No templates yet</p>
+                    <p className="text-sm">Create a template to get started.</p>
                   </TableCell>
                 </TableRow>
               )}

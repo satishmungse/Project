@@ -5,6 +5,7 @@ import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integra
 import { api } from "@shared/routes";
 import { z } from "zod";
 import type { AppRole } from "@shared/schema";
+import { runSlaCheck } from "./sla-engine";
 
 function getUserInfo(req: any): { userId: string; userName: string } {
   const claims = req.user?.claims;
@@ -107,7 +108,17 @@ export async function registerRoutes(
         approvedBudget: z.coerce.number().optional(),
       });
       const input = bodySchema.parse(req.body);
-      const project = await storage.updateProject(Number(req.params.id), input);
+      const projectId = Number(req.params.id);
+      if (input.status === "In Progress" || input.status === "Active") {
+        const existing = await storage.getProject(projectId);
+        if (existing && existing.status !== "In Progress" && existing.status !== "Active") {
+          const hasStakeholders = existing.stakeholders && existing.stakeholders.length > 0;
+          if (!hasStakeholders) {
+            return res.status(400).json({ message: "Cannot activate project: at least one stakeholder must be assigned before moving to In Progress." });
+          }
+        }
+      }
+      const project = await storage.updateProject(projectId, input);
       const { userId, userName } = getUserInfo(req);
       await storage.createActivityLog({ userId, userName, action: "update", entityType: "project", entityId: project.id, details: `Updated project "${project.name}"` });
       res.json(project);
@@ -539,6 +550,140 @@ export async function registerRoutes(
       res.json({ role });
     } catch (error) {
       console.error("Error fetching user role:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/projects/:projectId/penalties", async (req, res) => {
+    try {
+      const penalties = await storage.getContractorPenalties(Number(req.params.projectId));
+      res.json(penalties);
+    } catch (error) {
+      console.error("Error fetching penalties:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/projects/:projectId/penalties", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      const projectId = Number(req.params.projectId);
+      const penalty = await storage.createContractorPenalty({ ...req.body, projectId });
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "create", entityType: "penalty", entityId: penalty.id, details: `Created penalty rule for contractor "${penalty.contractorName}"` });
+      res.status(201).json(penalty);
+    } catch (err) {
+      console.error("Error creating penalty:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/penalties/:id", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      const penalty = await storage.updateContractorPenalty(Number(req.params.id), req.body);
+      res.json(penalty);
+    } catch (error) {
+      console.error("Error updating penalty:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/penalties/:id", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      await storage.deleteContractorPenalty(Number(req.params.id));
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting penalty:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/notifications", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      const notifs = await storage.getNotifications(userId);
+      res.json(notifs);
+    } catch (error) {
+      console.error("Error fetching notifications:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/notifications/:id/read", isAuthenticated, async (req: any, res) => {
+    try {
+      await storage.markNotificationRead(Number(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error marking notification read:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/notifications/read-all", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      await storage.markAllNotificationsRead(userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error marking all notifications read:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/templates", async (req, res) => {
+    try {
+      const templates = await storage.getProjectTemplates();
+      res.json(templates);
+    } catch (error) {
+      console.error("Error fetching templates:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/templates", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const { userId } = getUserInfo(req);
+      const template = await storage.createProjectTemplate({ ...req.body, createdBy: userId });
+      res.status(201).json(template);
+    } catch (err) {
+      console.error("Error creating template:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/templates/:id", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      await storage.deleteProjectTemplate(Number(req.params.id));
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting template:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/projects/:projectId/validate-activation", async (req, res) => {
+    try {
+      const project = await storage.getProject(Number(req.params.projectId));
+      if (!project) return res.status(404).json({ message: "Project not found" });
+      const issues: string[] = [];
+      if (!project.stakeholders || project.stakeholders.length === 0) {
+        issues.push("At least one stakeholder must be assigned");
+      }
+      if (!project.stages || project.stages.length === 0) {
+        issues.push("At least one stage must be defined");
+      }
+      res.json({ valid: issues.length === 0, issues });
+    } catch (error) {
+      console.error("Error validating activation:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/projects/:projectId/check-sla", async (req, res) => {
+    try {
+      const results = await runSlaCheck(Number(req.params.projectId), storage);
+      res.json(results);
+    } catch (error) {
+      console.error("Error checking SLA:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });

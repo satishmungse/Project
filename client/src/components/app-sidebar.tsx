@@ -1,4 +1,4 @@
-import { Briefcase, LayoutDashboard, Users, AlertTriangle, ShieldCheck, ScrollText, UserPlus } from "lucide-react";
+import { Briefcase, FolderKanban, LayoutDashboard, Users, AlertTriangle, ShieldCheck, ScrollText, UserPlus, BarChart3 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
@@ -18,10 +18,12 @@ import {
 } from "@/components/ui/sidebar";
 
 const mainNav = [
+  { title: "My Work", url: "/my-work", icon: Briefcase },
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
-  { title: "Projects", url: "/projects", icon: Briefcase },
+  { title: "Projects", url: "/projects", icon: FolderKanban },
   { title: "Stakeholders", url: "/stakeholders", icon: Users },
   { title: "Alerts", url: "/alerts", icon: AlertTriangle },
+  { title: "Reports", url: "/reports", icon: BarChart3 },
 ];
 
 export function AppSidebar() {

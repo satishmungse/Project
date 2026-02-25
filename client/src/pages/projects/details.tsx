@@ -12,7 +12,7 @@ import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Cl
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import type { Comment, SubTask, ProjectRisk } from "@shared/schema";
+import type { Comment, SubTask, ProjectRisk, ContractorPenalty } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -34,11 +34,14 @@ const editProjectSchema = z.object({
   priority: z.string().min(1),
   sponsor: z.string().min(1),
   pmoOwner: z.string().min(1),
+  location: z.string().optional(),
+  targetGoLiveDate: z.string().optional(),
   plannedStartDate: z.string().min(1),
   plannedEndDate: z.string().min(1),
   actualStartDate: z.string().optional(),
   actualEndDate: z.string().optional(),
   approvedBudget: z.coerce.number().min(0),
+  percentComplete: z.coerce.number().min(0).max(100).optional(),
   status: z.string().min(1),
   ragStatus: z.string().min(1),
   description: z.string().optional(),
@@ -174,7 +177,7 @@ export default function ProjectDetails() {
 
       <Tabs defaultValue="overview" className="w-full">
         <TabsList className="bg-card border shadow-sm p-1 rounded-xl w-full flex overflow-x-auto justify-start h-auto">
-          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Financial Impact", "Alerts", "Comments"].map(tab => (
+          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Alerts", "Comments"].map(tab => (
             <TabsTrigger
               key={tab}
               value={tab.toLowerCase().replace(/ & /g, '-').replace(/ /g, '-')}
@@ -186,11 +189,27 @@ export default function ProjectDetails() {
         </TabsList>
 
         <TabsContent value="overview" className="mt-6 space-y-6">
+          {(project.percentComplete !== null && project.percentComplete !== undefined) && (
+            <div className="bg-card rounded-2xl border p-5">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Overall Progress</span>
+                <span className="text-lg font-bold">{project.percentComplete}%</span>
+              </div>
+              <div className="w-full bg-muted rounded-full h-3">
+                <div
+                  className={`h-3 rounded-full transition-all ${project.percentComplete >= 100 ? 'bg-emerald-500' : project.percentComplete >= 70 ? 'bg-primary' : project.percentComplete >= 30 ? 'bg-amber-500' : 'bg-red-500'}`}
+                  style={{ width: `${Math.min(project.percentComplete, 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <InfoCard icon={<Building2 />} label="Business Unit" value={project.businessUnit} />
             <InfoCard icon={<FileText />} label="Project Type" value={project.projectType} />
             <InfoCard icon={<UserCircle />} label="Sponsor" value={project.sponsor} />
             <InfoCard icon={<UserCircle className="text-primary" />} label="PMO Owner" value={project.pmoOwner} />
+            {(project as any).location && <InfoCard icon={<Building2 className="text-blue-500" />} label="Location" value={(project as any).location} />}
+            {(project as any).targetGoLiveDate && <InfoCard icon={<Calendar className="text-orange-500" />} label="Target Go-Live" value={format(new Date((project as any).targetGoLiveDate), 'MMM dd, yyyy')} />}
             <InfoCard icon={<Calendar />} label="Planned Start" value={format(new Date(project.plannedStartDate), 'MMM dd, yyyy')} />
             <InfoCard icon={<Calendar />} label="Planned End" value={format(new Date(project.plannedEndDate), 'MMM dd, yyyy')} />
             <InfoCard icon={<Calendar className="text-green-500" />} label="Actual Start" value={project.actualStartDate ? format(new Date(project.actualStartDate), 'MMM dd, yyyy') : 'Not started'} />
@@ -485,6 +504,10 @@ export default function ProjectDetails() {
           <RiskRegisterSection projectId={id} risks={project.risks || []} />
         </TabsContent>
 
+        <TabsContent value="penalties" className="mt-6">
+          <PenaltyLedgerSection projectId={id} penalties={project.contractorPenalties || []} />
+        </TabsContent>
+
         <TabsContent value="alerts" className="mt-6">
           <div className="grid gap-4">
             {project.alerts?.map((alert: any) => (
@@ -525,6 +548,7 @@ export default function ProjectDetails() {
             plannedEndDate: data.plannedEndDate ? new Date(data.plannedEndDate) : undefined,
             actualStartDate: data.actualStartDate ? new Date(data.actualStartDate) : null,
             actualEndDate: data.actualEndDate ? new Date(data.actualEndDate) : null,
+            targetGoLiveDate: data.targetGoLiveDate ? new Date(data.targetGoLiveDate) : null,
             approvedBudget: String(data.approvedBudget),
           };
           updateProject({ id, updates }, {
@@ -549,11 +573,14 @@ function EditProjectDialog({ project, open, onOpenChange, onSubmit, isPending }:
       priority: project.priority,
       sponsor: project.sponsor,
       pmoOwner: project.pmoOwner,
+      location: (project as any).location || '',
+      targetGoLiveDate: toDateStr((project as any).targetGoLiveDate),
       plannedStartDate: toDateStr(project.plannedStartDate),
       plannedEndDate: toDateStr(project.plannedEndDate),
       actualStartDate: toDateStr(project.actualStartDate),
       actualEndDate: toDateStr(project.actualEndDate),
       approvedBudget: Number(project.approvedBudget),
+      percentComplete: project.percentComplete || 0,
       status: project.status,
       ragStatus: project.ragStatus,
       description: project.description || '',
@@ -595,6 +622,12 @@ function EditProjectDialog({ project, open, onOpenChange, onSubmit, isPending }:
               <FormField control={form.control} name="pmoOwner" render={({ field }) => (
                 <FormItem><FormLabel>PMO Owner</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
               )} />
+              <FormField control={form.control} name="location" render={({ field }) => (
+                <FormItem><FormLabel>Location</FormLabel><FormControl><Input placeholder="e.g. Dubai Marina" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+              <FormField control={form.control} name="targetGoLiveDate" render={({ field }) => (
+                <FormItem><FormLabel>Target Go-Live Date</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
               <FormField control={form.control} name="status" render={({ field }) => (
                 <FormItem><FormLabel>Status</FormLabel>
                   <Select onValueChange={field.onChange} defaultValue={field.value}>
@@ -635,6 +668,9 @@ function EditProjectDialog({ project, open, onOpenChange, onSubmit, isPending }:
               )} />
               <FormField control={form.control} name="approvedBudget" render={({ field }) => (
                 <FormItem><FormLabel>Budget (AED)</FormLabel><FormControl><Input type="number" step="0.01" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+              <FormField control={form.control} name="percentComplete" render={({ field }) => (
+                <FormItem><FormLabel>% Complete ({field.value || 0}%)</FormLabel><FormControl><Input type="range" min="0" max="100" step="5" {...field} className="accent-primary" /></FormControl><FormMessage /></FormItem>
               )} />
             </div>
             <FormField control={form.control} name="description" render={({ field }) => (
@@ -742,6 +778,8 @@ function StageForm({ allStakeholders, nextSequence, onSubmit, isPending, isEdit,
                 <SelectContent>
                   <SelectItem value="Pending">Pending</SelectItem>
                   <SelectItem value="In Progress">In Progress</SelectItem>
+                  <SelectItem value="Blocked">Blocked</SelectItem>
+                  <SelectItem value="In Review">In Review</SelectItem>
                   <SelectItem value="Completed">Completed</SelectItem>
                   <SelectItem value="Delayed">Delayed</SelectItem>
                 </SelectContent>
@@ -1022,6 +1060,8 @@ function SubTaskForm({ onSubmit, isPending, isEdit, defaultValues }: any) {
                 <SelectContent>
                   <SelectItem value="Pending">Pending</SelectItem>
                   <SelectItem value="In Progress">In Progress</SelectItem>
+                  <SelectItem value="Blocked">Blocked</SelectItem>
+                  <SelectItem value="In Review">In Review</SelectItem>
                   <SelectItem value="Completed">Completed</SelectItem>
                   <SelectItem value="On Hold">On Hold</SelectItem>
                 </SelectContent>
@@ -1559,6 +1599,260 @@ function CommentsSection({ projectId }: { projectId: number }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+const penaltySchema = z.object({
+  contractorName: z.string().min(1, "Contractor name is required"),
+  contractValue: z.string().min(1, "Contract value is required"),
+  penaltyRuleType: z.string().min(1, "Rule type is required"),
+  penaltyRate: z.string().min(1, "Penalty rate is required"),
+  penaltyCap: z.string().optional(),
+  gracePeriodDays: z.coerce.number().optional(),
+  notes: z.string().optional(),
+});
+
+function PenaltyLedgerSection({ projectId, penalties }: { projectId: number; penalties: ContractorPenalty[] }) {
+  const [addOpen, setAddOpen] = useState(false);
+  const [updateOpen, setUpdateOpen] = useState<number | null>(null);
+  const [updateType, setUpdateType] = useState<string>("");
+  const [updateAmount, setUpdateAmount] = useState("");
+  const [waiverReason, setWaiverReason] = useState("");
+  const [waiverApprover, setWaiverApprover] = useState("");
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const createPenalty = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", `/api/projects/${projectId}/penalties`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      setAddOpen(false);
+      toast({ title: "Penalty rule added" });
+    },
+    onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
+  });
+
+  const updatePenalty = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      const res = await apiRequest("PUT", `/api/penalties/${id}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      setUpdateOpen(null);
+      setUpdateAmount("");
+      setWaiverReason("");
+      setWaiverApprover("");
+      toast({ title: "Penalty updated" });
+    },
+    onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
+  });
+
+  const deletePenalty = useMutation({
+    mutationFn: async (id: number) => { await apiRequest("DELETE", `/api/penalties/${id}`); },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      toast({ title: "Penalty deleted" });
+    },
+    onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
+  });
+
+  const totals = penalties.reduce((acc, p) => ({
+    accrued: acc.accrued + parseFloat(p.accruedPenalty || "0"),
+    certified: acc.certified + parseFloat(p.certifiedPenalty || "0"),
+    recovered: acc.recovered + parseFloat(p.recoveredPenalty || "0"),
+    waived: acc.waived + parseFloat(p.waivedPenalty || "0"),
+  }), { accrued: 0, certified: 0, recovered: 0, waived: 0 });
+
+  const form = useForm<z.infer<typeof penaltySchema>>({
+    resolver: zodResolver(penaltySchema),
+    defaultValues: { penaltyRuleType: "per_day", gracePeriodDays: 0 },
+  });
+
+  const handleAction = (penaltyId: number, type: string) => {
+    setUpdateOpen(penaltyId);
+    setUpdateType(type);
+    setUpdateAmount("");
+    setWaiverReason("");
+    setWaiverApprover("");
+  };
+
+  const submitAction = (penalty: ContractorPenalty) => {
+    const amt = parseFloat(updateAmount) || 0;
+    let data: any = {};
+    if (updateType === "accrue") data = { accruedPenalty: String(parseFloat(penalty.accruedPenalty || "0") + amt) };
+    if (updateType === "certify") data = { certifiedPenalty: String(parseFloat(penalty.certifiedPenalty || "0") + amt), accruedPenalty: String(Math.max(0, parseFloat(penalty.accruedPenalty || "0") - amt)) };
+    if (updateType === "recover") data = { recoveredPenalty: String(parseFloat(penalty.recoveredPenalty || "0") + amt) };
+    if (updateType === "waive") data = { waivedPenalty: String(parseFloat(penalty.waivedPenalty || "0") + amt), waiverReason, waiverApprovedBy: waiverApprover };
+    updatePenalty.mutate({ id: penalty.id, data });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h2 className="text-lg font-bold" data-testid="text-penalties-heading">Contractor Penalty Ledger</h2>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}>
+          <DialogTrigger asChild>
+            <Button size="sm" data-testid="button-add-penalty"><Plus className="w-4 h-4 mr-2" /> Add Penalty Rule</Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl">
+            <DialogHeader><DialogTitle>Add Penalty Rule</DialogTitle></DialogHeader>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit((data) => createPenalty.mutate(data))} className="space-y-4 py-2">
+                <FormField control={form.control} name="contractorName" render={({ field }) => (
+                  <FormItem><FormLabel>Contractor Name</FormLabel><FormControl><Input placeholder="e.g. ABC Contracting" {...field} data-testid="input-contractor-name" /></FormControl><FormMessage /></FormItem>
+                )} />
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField control={form.control} name="contractValue" render={({ field }) => (
+                    <FormItem><FormLabel>Contract Value (AED)</FormLabel><FormControl><Input type="number" step="0.01" {...field} data-testid="input-contract-value" /></FormControl><FormMessage /></FormItem>
+                  )} />
+                  <FormField control={form.control} name="penaltyRuleType" render={({ field }) => (
+                    <FormItem><FormLabel>Rule Type</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl><SelectTrigger data-testid="select-penalty-rule"><SelectValue /></SelectTrigger></FormControl>
+                        <SelectContent>
+                          <SelectItem value="per_day">Per Day</SelectItem>
+                          <SelectItem value="percent_per_week">% Per Week</SelectItem>
+                          <SelectItem value="milestone">Milestone-based</SelectItem>
+                        </SelectContent>
+                      </Select><FormMessage />
+                    </FormItem>
+                  )} />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField control={form.control} name="penaltyRate" render={({ field }) => (
+                    <FormItem><FormLabel>Penalty Rate</FormLabel><FormControl><Input type="number" step="0.0001" {...field} data-testid="input-penalty-rate" /></FormControl><FormMessage /></FormItem>
+                  )} />
+                  <FormField control={form.control} name="penaltyCap" render={({ field }) => (
+                    <FormItem><FormLabel>Penalty Cap (AED)</FormLabel><FormControl><Input type="number" step="0.01" {...field} data-testid="input-penalty-cap" /></FormControl><FormMessage /></FormItem>
+                  )} />
+                </div>
+                <FormField control={form.control} name="gracePeriodDays" render={({ field }) => (
+                  <FormItem><FormLabel>Grace Period (Days)</FormLabel><FormControl><Input type="number" {...field} data-testid="input-grace-period" /></FormControl><FormMessage /></FormItem>
+                )} />
+                <FormField control={form.control} name="notes" render={({ field }) => (
+                  <FormItem><FormLabel>Notes</FormLabel><FormControl><Textarea {...field} data-testid="input-penalty-notes" /></FormControl><FormMessage /></FormItem>
+                )} />
+                <Button type="submit" className="w-full" disabled={createPenalty.isPending} data-testid="button-save-penalty">
+                  {createPenalty.isPending ? "Saving..." : "Add Penalty Rule"}
+                </Button>
+              </form>
+            </Form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card className="rounded-2xl"><CardContent className="p-4 text-center">
+          <p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Total Accrued</p>
+          <p className="text-xl font-bold text-red-600" data-testid="text-total-accrued">AED {totals.accrued.toLocaleString()}</p>
+        </CardContent></Card>
+        <Card className="rounded-2xl"><CardContent className="p-4 text-center">
+          <p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Certified</p>
+          <p className="text-xl font-bold text-orange-600" data-testid="text-total-certified">AED {totals.certified.toLocaleString()}</p>
+        </CardContent></Card>
+        <Card className="rounded-2xl"><CardContent className="p-4 text-center">
+          <p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Recovered</p>
+          <p className="text-xl font-bold text-emerald-600" data-testid="text-total-recovered">AED {totals.recovered.toLocaleString()}</p>
+        </CardContent></Card>
+        <Card className="rounded-2xl"><CardContent className="p-4 text-center">
+          <p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Waived</p>
+          <p className="text-xl font-bold text-blue-600" data-testid="text-total-waived">AED {totals.waived.toLocaleString()}</p>
+        </CardContent></Card>
+      </div>
+
+      <Card className="rounded-2xl shadow-sm border">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-muted/50 text-muted-foreground text-xs font-semibold uppercase tracking-wider">
+                <th className="p-3 border-b">Contractor</th>
+                <th className="p-3 border-b">Contract Value</th>
+                <th className="p-3 border-b">Rule</th>
+                <th className="p-3 border-b">Rate</th>
+                <th className="p-3 border-b">Cap</th>
+                <th className="p-3 border-b">Grace</th>
+                <th className="p-3 border-b">Accrued</th>
+                <th className="p-3 border-b">Certified</th>
+                <th className="p-3 border-b">Recovered</th>
+                <th className="p-3 border-b">Waived</th>
+                <th className="p-3 border-b">Status</th>
+                <th className="p-3 border-b">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y text-sm">
+              {penalties.map((p) => (
+                <tr key={p.id} className="hover:bg-muted/20" data-testid={`row-penalty-${p.id}`}>
+                  <td className="p-3 font-medium">{p.contractorName}</td>
+                  <td className="p-3">AED {Number(p.contractValue).toLocaleString()}</td>
+                  <td className="p-3"><Badge variant="outline" className="text-xs">{p.penaltyRuleType === 'per_day' ? 'Per Day' : p.penaltyRuleType === 'percent_per_week' ? '% / Week' : 'Milestone'}</Badge></td>
+                  <td className="p-3">{p.penaltyRate}</td>
+                  <td className="p-3">{p.penaltyCap ? `AED ${Number(p.penaltyCap).toLocaleString()}` : '-'}</td>
+                  <td className="p-3">{p.gracePeriodDays || 0}d</td>
+                  <td className="p-3 font-bold text-red-600">AED {Number(p.accruedPenalty || 0).toLocaleString()}</td>
+                  <td className="p-3 text-orange-600">{Number(p.certifiedPenalty || 0).toLocaleString()}</td>
+                  <td className="p-3 text-emerald-600">{Number(p.recoveredPenalty || 0).toLocaleString()}</td>
+                  <td className="p-3 text-blue-600">{Number(p.waivedPenalty || 0).toLocaleString()}</td>
+                  <td className="p-3"><StatusBadge status={p.status} /></td>
+                  <td className="p-3">
+                    <div className="flex gap-1 flex-wrap">
+                      <Button variant="outline" size="sm" className="text-xs h-7 px-2" data-testid={`button-accrue-${p.id}`} onClick={() => handleAction(p.id, "accrue")}>Accrue</Button>
+                      <Button variant="outline" size="sm" className="text-xs h-7 px-2" data-testid={`button-certify-${p.id}`} onClick={() => handleAction(p.id, "certify")}>Certify</Button>
+                      <Button variant="outline" size="sm" className="text-xs h-7 px-2" data-testid={`button-recover-${p.id}`} onClick={() => handleAction(p.id, "recover")}>Recover</Button>
+                      <Button variant="outline" size="sm" className="text-xs h-7 px-2" data-testid={`button-waive-${p.id}`} onClick={() => handleAction(p.id, "waive")}>Waive</Button>
+                      <Button variant="ghost" size="icon" className="h-7 w-7" data-testid={`button-delete-penalty-${p.id}`}
+                        onClick={() => { if (confirm("Delete this penalty?")) deletePenalty.mutate(p.id); }}>
+                        <Trash2 className="w-3 h-3 text-destructive" />
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {penalties.length === 0 && (
+                <tr><td colSpan={12} className="p-8 text-center text-muted-foreground">No penalty rules defined. Click "Add Penalty Rule" to add.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {updateOpen !== null && (() => {
+        const penalty = penalties.find(p => p.id === updateOpen);
+        if (!penalty) return null;
+        return (
+          <Dialog open={true} onOpenChange={() => setUpdateOpen(null)}>
+            <DialogContent className="max-w-sm rounded-2xl">
+              <DialogHeader><DialogTitle className="capitalize">{updateType} Penalty - {penalty.contractorName}</DialogTitle></DialogHeader>
+              <div className="space-y-4 py-2">
+                <div>
+                  <label className="text-sm font-medium">Amount (AED)</label>
+                  <Input type="number" step="0.01" value={updateAmount} onChange={(e) => setUpdateAmount(e.target.value)} data-testid="input-penalty-amount" className="mt-1" />
+                </div>
+                {updateType === "waive" && (
+                  <>
+                    <div>
+                      <label className="text-sm font-medium">Waiver Reason</label>
+                      <Textarea value={waiverReason} onChange={(e) => setWaiverReason(e.target.value)} data-testid="input-waiver-reason" className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Approved By</label>
+                      <Input value={waiverApprover} onChange={(e) => setWaiverApprover(e.target.value)} data-testid="input-waiver-approver" className="mt-1" />
+                    </div>
+                  </>
+                )}
+                <Button className="w-full" disabled={updatePenalty.isPending || !updateAmount} data-testid="button-confirm-penalty-action"
+                  onClick={() => submitAction(penalty)}>
+                  {updatePenalty.isPending ? "Processing..." : `Confirm ${updateType}`}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
     </div>
   );
 }
