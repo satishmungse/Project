@@ -35,7 +35,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <SidebarProvider style={style}>
+        <SidebarProvider defaultOpen={true} style={style}>
           <div className="flex h-screen w-full bg-background overflow-hidden">
             <AppSidebar />
             <div className="flex flex-col flex-1 min-w-0">
