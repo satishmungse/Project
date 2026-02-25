@@ -269,21 +269,23 @@ export default function ProjectsList() {
             </DialogHeader>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">
-                {templates && templates.length > 0 && (
-                  <div className="mb-2">
-                    <label className="text-sm font-medium mb-1 block">Use Template</label>
-                    <Select onValueChange={applyTemplate}>
-                      <SelectTrigger data-testid="select-template">
-                        <SelectValue placeholder="Optional: apply a project template..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {templates.map(t => (
+                <div className="mb-2">
+                  <label className="text-sm font-medium mb-1 block">Use Template</label>
+                  <Select onValueChange={applyTemplate}>
+                    <SelectTrigger data-testid="select-template">
+                      <SelectValue placeholder={templates && templates.length > 0 ? "Optional: apply a project template..." : "No templates available — create one in Admin"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {templates && templates.length > 0 ? (
+                        templates.map(t => (
                           <SelectItem key={t.id} value={String(t.id)} data-testid={`template-option-${t.id}`}>{t.name} ({t.projectType})</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
+                        ))
+                      ) : (
+                        <div className="px-3 py-2 text-sm text-muted-foreground">No templates yet. Create one in Admin &gt; Templates.</div>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <FormField control={form.control} name="name" render={({ field }) => (
                     <FormItem><FormLabel>Project Name</FormLabel><FormControl><Input placeholder="Data Center Upgrade" {...field} /></FormControl><FormMessage /></FormItem>
