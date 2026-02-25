@@ -55,7 +55,7 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader className="p-5 pb-4">
         <Link href="/" className="flex items-center gap-3 px-1">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-md shadow-blue-600/20">
+          <div className="h-10 w-10 rounded-xl bg-white flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm border border-sidebar-border">
             <img src={alNaboodahLogo} alt="Al Naboodah" className="h-8 w-8 object-contain" />
           </div>
           <div className="flex flex-col overflow-hidden group-data-[collapsible=icon]:hidden">
