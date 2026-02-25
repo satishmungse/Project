@@ -1,9 +1,12 @@
 import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
 import {
   Table,
   TableBody,
@@ -13,8 +16,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Progress } from "@/components/ui/progress";
-import { Clock, DollarSign, Users, ShieldCheck, AlertTriangle, CheckCircle2, TrendingDown } from "lucide-react";
+import { Clock, DollarSign, Users, ShieldCheck, AlertTriangle, CheckCircle2, TrendingDown, FileDown, Presentation, Loader2 } from "lucide-react";
 import type { ProjectWithDetails, Stakeholder } from "@shared/schema";
+import pptxgen from "pptxgenjs";
 
 function calculateWorkingDaysElapsed(startDate: Date | string | null, endDate?: Date | string | null): number {
   if (!startDate) return 0;
@@ -66,7 +70,150 @@ interface StakeholderPerfRow {
   compliancePercent: number;
 }
 
+interface ReportSlide {
+  type: string;
+  title: string;
+  subtitle?: string;
+  bullets?: string[];
+  metrics?: { label: string; value: string; status?: string }[];
+  narrative?: string;
+  projectName?: string;
+}
+
+const BRAND = {
+  dark: "1a2332",
+  primary: "2563eb",
+  accent: "0ea5e9",
+  green: "10b981",
+  amber: "f59e0b",
+  red: "ef4444",
+  white: "ffffff",
+  light: "f1f5f9",
+  muted: "94a3b8",
+};
+
+function ragColor(status?: string) {
+  if (status === "green") return BRAND.green;
+  if (status === "amber") return BRAND.amber;
+  if (status === "red") return BRAND.red;
+  return BRAND.muted;
+}
+
+async function buildPptx(slides: ReportSlide[]) {
+  const pptx = new pptxgen();
+  pptx.defineLayout({ name: "WIDE", width: 13.33, height: 7.5 });
+  pptx.layout = "WIDE";
+  pptx.author = "Al Naboodah InfraTrack PMO";
+  pptx.company = "Al Naboodah Group";
+  pptx.subject = "Monthly PMO Status Report";
+
+  for (const slide of slides) {
+    const s = pptx.addSlide();
+
+    if (slide.type === "title") {
+      s.background = { color: BRAND.dark };
+      s.addText("AL NABOODAH", { x: 0.8, y: 1.0, w: 11.7, h: 0.6, fontSize: 16, color: BRAND.accent, fontFace: "Arial", letterSpacing: 8, bold: true });
+      s.addText(slide.title, { x: 0.8, y: 2.0, w: 11.7, h: 1.5, fontSize: 36, color: BRAND.white, fontFace: "Arial", bold: true });
+      s.addShape(pptx.ShapeType.rect, { x: 0.8, y: 3.7, w: 2.5, h: 0.06, fill: { color: BRAND.primary } });
+      if (slide.subtitle) {
+        s.addText(slide.subtitle, { x: 0.8, y: 4.0, w: 11.7, h: 0.6, fontSize: 18, color: BRAND.muted, fontFace: "Arial" });
+      }
+      s.addText("Confidential – For Management Use Only", { x: 0.8, y: 6.5, w: 11.7, h: 0.4, fontSize: 10, color: BRAND.muted, fontFace: "Arial", italic: true });
+      continue;
+    }
+
+    s.background = { color: BRAND.white };
+    s.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 0.9, fill: { color: BRAND.dark } });
+    s.addText(slide.title.toUpperCase(), { x: 0.8, y: 0.15, w: 11.7, h: 0.6, fontSize: 18, color: BRAND.white, fontFace: "Arial", bold: true, letterSpacing: 2 });
+
+    if (slide.type === "kpi_dashboard" && slide.metrics) {
+      const cols = Math.min(slide.metrics.length, 4);
+      const rows = Math.ceil(slide.metrics.length / cols);
+      const cardW = 2.7;
+      const cardH = 1.5;
+      const gap = 0.3;
+      const startX = (13.33 - (cols * cardW + (cols - 1) * gap)) / 2;
+
+      slide.metrics.forEach((m, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = startX + col * (cardW + gap);
+        const y = 1.4 + row * (cardH + gap);
+        const statusColor = ragColor(m.status);
+
+        s.addShape(pptx.ShapeType.roundRect, { x, y, w: cardW, h: cardH, rectRadius: 0.1, fill: { color: BRAND.light }, line: { color: statusColor, width: 2 } });
+        s.addText(m.value, { x, y: y + 0.2, w: cardW, h: 0.7, fontSize: 24, color: BRAND.dark, fontFace: "Arial", bold: true, align: "center" });
+        s.addText(m.label, { x, y: y + 0.9, w: cardW, h: 0.4, fontSize: 10, color: BRAND.muted, fontFace: "Arial", align: "center" });
+      });
+    } else if (slide.type === "project_status") {
+      if (slide.projectName) {
+        s.addText(slide.projectName, { x: 0.8, y: 1.2, w: 11.7, h: 0.5, fontSize: 20, color: BRAND.primary, fontFace: "Arial", bold: true });
+      }
+      const bulletY = slide.projectName ? 1.9 : 1.2;
+      if (slide.bullets?.length) {
+        s.addText(
+          slide.bullets.map(b => ({ text: b, options: { bullet: { type: "number" as const }, fontSize: 14, color: BRAND.dark, breakType: "n" as const, paraSpaceAfter: 8 } })),
+          { x: 0.8, y: bulletY, w: 11.7, h: 4.5, fontFace: "Arial", valign: "top" }
+        );
+      }
+      if (slide.narrative) {
+        s.addText(slide.narrative, { x: 0.8, y: 6.0, w: 11.7, h: 0.8, fontSize: 11, color: BRAND.muted, fontFace: "Arial", italic: true, valign: "bottom" });
+      }
+    } else {
+      let yPos = 1.3;
+      if (slide.narrative) {
+        s.addShape(pptx.ShapeType.roundRect, { x: 0.8, y: yPos, w: 11.7, h: 1.0, rectRadius: 0.08, fill: { color: BRAND.light } });
+        s.addText(slide.narrative, { x: 1.0, y: yPos + 0.1, w: 11.3, h: 0.8, fontSize: 12, color: BRAND.dark, fontFace: "Arial", italic: true });
+        yPos += 1.3;
+      }
+      if (slide.bullets?.length) {
+        const isRecommendations = slide.type === "recommendations";
+        s.addText(
+          slide.bullets.map((b, idx) => ({
+            text: isRecommendations ? `${idx + 1}. ${b}` : b,
+            options: {
+              bullet: isRecommendations ? false : { type: "bullet" as const },
+              fontSize: 13,
+              color: BRAND.dark,
+              breakType: "n" as const,
+              paraSpaceAfter: 10,
+            },
+          })),
+          { x: 0.8, y: yPos, w: 11.7, h: 7.5 - yPos - 0.5, fontFace: "Arial", valign: "top" }
+        );
+      }
+    }
+
+    s.addText("Al Naboodah PMO – Confidential", { x: 0.5, y: 7.1, w: 6, h: 0.3, fontSize: 8, color: BRAND.muted, fontFace: "Arial" });
+    s.addText(`Slide ${slides.indexOf(slide) + 1}`, { x: 10, y: 7.1, w: 2.83, h: 0.3, fontSize: 8, color: BRAND.muted, fontFace: "Arial", align: "right" });
+  }
+
+  const month = new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" }).replace(" ", "_");
+  await pptx.writeFile({ fileName: `AlNaboodah_PMO_Report_${month}.pptx` });
+}
+
 export default function Reports() {
+  const { toast } = useToast();
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const generateReport = async () => {
+    setIsGenerating(true);
+    try {
+      const res = await apiRequest("POST", "/api/ai/monthly-report");
+      const data = await res.json();
+      if (!data.slides || data.slides.length === 0) {
+        toast({ title: "Error", description: "AI returned empty report. Please try again.", variant: "destructive" });
+        return;
+      }
+      await buildPptx(data.slides);
+      toast({ title: "Report Generated", description: "PowerPoint file has been downloaded." });
+    } catch (err: any) {
+      toast({ title: "Generation Failed", description: err.message || "Could not generate report. Please try again.", variant: "destructive" });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
   const { data: projects, isLoading: projectsLoading } = useQuery<ProjectWithDetails[]>({
     queryKey: ["/api/projects"],
     queryFn: async () => {
@@ -196,9 +343,24 @@ export default function Reports() {
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-3xl md:text-4xl font-display font-bold text-foreground tracking-tight" data-testid="text-reports-title">Reports</h1>
-        <p className="text-muted-foreground">Cross-project analytics and compliance tracking.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-3xl md:text-4xl font-display font-bold text-foreground tracking-tight" data-testid="text-reports-title">Reports</h1>
+          <p className="text-muted-foreground">Cross-project analytics and compliance tracking.</p>
+        </div>
+        <Button
+          size="lg"
+          className="gap-2 shadow-md"
+          onClick={() => generateReport()}
+          disabled={isGenerating}
+          data-testid="button-generate-pptx"
+        >
+          {isGenerating ? (
+            <><Loader2 className="w-5 h-5 animate-spin" /> Generating Report...</>
+          ) : (
+            <><Presentation className="w-5 h-5" /> Generate Monthly Report</>
+          )}
+        </Button>
       </div>
 
       <Tabs defaultValue="sla" className="space-y-6">

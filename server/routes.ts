@@ -6,7 +6,7 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import type { AppRole } from "@shared/schema";
 import { runSlaCheck } from "./sla-engine";
-import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis } from "./ai-service";
+import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis, generateMonthlyReport } from "./ai-service";
 import { users } from "@shared/models/auth";
 import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments } from "@shared/schema";
 import { db } from "./db";
@@ -1132,6 +1132,18 @@ export async function registerRoutes(
     } catch (err) {
       console.error("AI budget analysis error:", err);
       res.status(500).json({ message: "Failed to generate budget analysis" });
+    }
+  });
+
+  app.post("/api/ai/monthly-report", isAuthenticated, async (req: any, res) => {
+    try {
+      const allProjects = await storage.getProjects();
+      const stats = await storage.getDashboardStats();
+      const slides = await generateMonthlyReport(allProjects, stats);
+      res.json({ slides });
+    } catch (err) {
+      console.error("AI monthly report error:", err);
+      res.status(500).json({ message: "Failed to generate monthly report" });
     }
   });
 

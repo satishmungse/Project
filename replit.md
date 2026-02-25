@@ -92,11 +92,13 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 5. **Delay Root Cause Analysis** - AI analyzes delayed stages, suggests root cause and corrective actions
 6. **Natural Language Chat** - Floating "Ask AI" widget for querying project data in plain English
 7. **Smart Notifications** - AI-generated notifications from SLA engine, status changes, RAG alerts, task assignments
+8. **Monthly Report Generator** - AI generates structured slide content, then pptxgenjs builds a branded PowerPoint with title, KPI dashboard, per-project status, financials, risks, and recommendations
 
 ## AI API Routes
 - POST `/api/ai/risk-prediction/:projectId` - Risk analysis with score/factors/recommendations
 - POST `/api/ai/delay-analysis/:projectId/:stageId` - Delay root cause analysis
 - POST `/api/ai/executive-summary` - Executive briefing (body: { projectId?: number })
+- POST `/api/ai/monthly-report` - Generate structured slide data for PowerPoint report
 - POST `/api/ai/sla-forecast/:projectId` - SLA breach predictions
 - POST `/api/ai/query` - Natural language Q&A (body: { question: string })
 - POST `/api/ai/budget-analysis/:projectId` - Budget variance analysis

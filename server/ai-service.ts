@@ -306,3 +306,72 @@ Consider: approved budget, financial impacts recorded, contractor penalties, del
 
   return JSON.parse(response.choices[0]?.message?.content || "{}");
 }
+
+export interface MonthlyReportSlide {
+  type: "title" | "executive_summary" | "project_status" | "financial_overview" | "risk_overview" | "recommendations" | "kpi_dashboard";
+  title: string;
+  subtitle?: string;
+  bullets?: string[];
+  metrics?: { label: string; value: string; status?: "green" | "amber" | "red" }[];
+  narrative?: string;
+  projectName?: string;
+}
+
+export async function generateMonthlyReport(
+  projects: ProjectWithDetails[],
+  stats: DashboardStats
+): Promise<MonthlyReportSlide[]> {
+  const projectData = projects.map(summarizeProject).join("\n\n");
+
+  const statsText = `Portfolio Stats:
+  Total Projects: ${stats.totalProjects}
+  Active: ${stats.activeProjects}
+  Delayed: ${stats.delayedProjects}
+  Total Delay Days: ${stats.totalDelayDays}
+  Financial Impact: AED ${stats.totalFinancialImpact}
+  Penalties Accrued: AED ${stats.totalPenaltiesAccrued}
+  Penalties Recovered: AED ${stats.totalPenaltiesRecovered}
+  RAG: Red=${stats.redProjects}, Amber=${stats.amberProjects}, Green=${stats.greenProjects}
+  Unresolved Alerts: ${stats.unresolvedAlerts}`;
+
+  const reportMonth = new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" });
+
+  const prompt = `You are a senior PMO executive at Al Naboodah preparing a monthly status report presentation for senior management. Generate structured slide content for a professional PowerPoint presentation.
+
+${statsText}
+
+${projectData}
+
+Today's date: ${new Date().toISOString().split("T")[0]}
+Report Period: ${reportMonth}
+
+Generate a JSON response with a "slides" array. Each slide object must have:
+- type: one of "title", "executive_summary", "kpi_dashboard", "project_status", "financial_overview", "risk_overview", "recommendations"
+- title: slide title
+- subtitle: optional subtitle
+- bullets: array of bullet point strings (keep each under 80 chars)
+- metrics: array of {label, value, status} where status is "green"/"amber"/"red" (for KPI slides)
+- narrative: 2-3 sentence paragraph (for summary slides)
+- projectName: project name (for project_status slides only)
+
+Generate these slides in order:
+1. Title slide (type:"title") - "Al Naboodah PMO Monthly Status Report" with month/year subtitle
+2. Executive Summary (type:"executive_summary") - 4-6 key bullets + narrative overview
+3. KPI Dashboard (type:"kpi_dashboard") - 6-8 metrics with RAG status indicators
+4. One "project_status" slide per project - each with 4-6 bullets covering status, progress, SLA, budget, key issues
+5. Financial Overview (type:"financial_overview") - budget utilization, penalties, cost exposure
+6. Risk Overview (type:"risk_overview") - top risks, SLA concerns, delay patterns
+7. Recommendations (type:"recommendations") - 5-7 actionable items for leadership
+
+Use AED currency. Be specific with numbers and project names. Keep bullets concise and executive-friendly.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    messages: [{ role: "user", content: prompt }],
+    response_format: { type: "json_object" },
+    max_completion_tokens: 4000,
+  });
+
+  const parsed = JSON.parse(response.choices[0]?.message?.content || '{"slides":[]}');
+  return parsed.slides || [];
+}
