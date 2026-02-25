@@ -478,6 +478,96 @@ export async function registerRoutes(
     }
   });
 
+  app.put("/api/admin/users/:id", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const targetUserId = req.params.id;
+      const { firstName, lastName, email } = req.body;
+      const updates: any = {};
+      if (firstName !== undefined) updates.firstName = firstName;
+      if (lastName !== undefined) updates.lastName = lastName;
+      if (email !== undefined) updates.email = email;
+      const [updated] = await db.update(users).set({ ...updates, updatedAt: new Date() }).where(eq(users.id, targetUserId)).returning();
+      if (!updated) return res.status(404).json({ message: "User not found" });
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "update_user", entityType: "user", entityId: null, details: `Updated user "${updated.firstName} ${updated.lastName}"` });
+      res.json({ message: "User updated successfully", user: updated });
+    } catch (err) {
+      console.error("Error updating user:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/users/:id/reset-password", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const targetUserId = req.params.id;
+      const { newPassword } = req.body;
+      if (!newPassword || newPassword.length < 6) {
+        return res.status(400).json({ message: "Password must be at least 6 characters" });
+      }
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      const [updated] = await db.update(users).set({ password: hashedPassword, updatedAt: new Date() }).where(eq(users.id, targetUserId)).returning();
+      if (!updated) return res.status(404).json({ message: "User not found" });
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "reset_password", entityType: "user", entityId: null, details: `Reset password for user "${updated.firstName} ${updated.lastName}"` });
+      res.json({ message: "Password reset successfully" });
+    } catch (err) {
+      console.error("Error resetting password:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/projects/import", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      const projectsData = req.body.projects;
+      if (!Array.isArray(projectsData) || projectsData.length === 0) {
+        return res.status(400).json({ message: "No projects provided" });
+      }
+      const { userId, userName } = getUserInfo(req);
+      const results: { imported: number; errors: string[] } = { imported: 0, errors: [] };
+      for (let i = 0; i < projectsData.length; i++) {
+        try {
+          const pd = projectsData[i];
+          const project = await storage.createProject({
+            name: pd.name || `Imported Project ${i + 1}`,
+            businessUnit: pd.businessUnit || "",
+            projectType: pd.projectType || "",
+            priority: pd.priority || "Medium",
+            sponsor: pd.sponsor || "",
+            pmoOwner: pd.pmoOwner || "",
+            location: pd.location || null,
+            description: pd.description || "",
+            plannedStartDate: pd.plannedStartDate ? new Date(pd.plannedStartDate).toISOString() : null,
+            plannedEndDate: pd.plannedEndDate ? new Date(pd.plannedEndDate).toISOString() : null,
+            approvedBudget: pd.approvedBudget ? String(pd.approvedBudget) : "0",
+            status: pd.status || "Pending",
+            ragStatus: pd.ragStatus || "Green",
+          } as any);
+          if (pd.stages && Array.isArray(pd.stages)) {
+            for (const stg of pd.stages) {
+              await storage.createStage(project.id, {
+                name: stg.name,
+                sequence: stg.sequence || 1,
+                ownerId: stg.ownerId || null,
+                slaWorkingDays: stg.slaWorkingDays || 10,
+                plannedStartDate: stg.plannedStartDate || null,
+                plannedEndDate: stg.plannedEndDate || null,
+                status: stg.status || "Pending",
+              } as any);
+            }
+          }
+          results.imported++;
+          await storage.createActivityLog({ userId, userName, action: "import", entityType: "project", entityId: project.id, details: `Imported project "${project.name}"` });
+        } catch (err: any) {
+          results.errors.push(`Row ${i + 1}: ${err.message || "Unknown error"}`);
+        }
+      }
+      res.json(results);
+    } catch (err) {
+      console.error("Error importing projects:", err);
+      res.status(500).json({ message: "Failed to import projects" });
+    }
+  });
+
   app.get(api.activityLogs.list.path, isAuthenticated, async (req, res) => {
     try {
       const filters: any = {};

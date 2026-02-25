@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Textarea } from "@/components/ui/textarea";
-import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X, FileText, Plus, Trash2, Database, AlertTriangle } from "lucide-react";
+import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X, FileText, Plus, Trash2, Database, AlertTriangle, Pencil, KeyRound } from "lucide-react";
 import { format } from "date-fns";
 import type { UserWithRole, AppRole, ActivityLog, ProjectTemplate } from "@shared/schema";
 
@@ -408,9 +408,144 @@ function AddUserDialog() {
   );
 }
 
+function EditUserDialog({ user, onClose }: { user: UserWithRole; onClose: () => void }) {
+  const { toast } = useToast();
+  const [firstName, setFirstName] = useState(user.firstName || "");
+  const [lastName, setLastName] = useState(user.lastName || "");
+  const [email, setEmail] = useState(user.email || "");
+
+  const editMutation = useMutation({
+    mutationFn: async (data: { firstName: string; lastName: string; email: string }) => {
+      const res = await apiRequest("PUT", `/api/admin/users/${user.id}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "User updated", description: "User details have been saved." });
+      onClose();
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+      toast({ title: "Error", description: "All fields are required", variant: "destructive" });
+      return;
+    }
+    editMutation.mutate({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() });
+  };
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="font-display">Edit User</DialogTitle>
+          <DialogDescription>Update user details for {user.firstName} {user.lastName}.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="edit-firstName">First Name</Label>
+              <Input id="edit-firstName" data-testid="input-edit-firstname" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-lastName">Last Name</Label>
+              <Input id="edit-lastName" data-testid="input-edit-lastname" value={lastName} onChange={(e) => setLastName(e.target.value)} />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="edit-email">Email</Label>
+            <div className="relative">
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input id="edit-email" type="email" data-testid="input-edit-email" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-9" />
+            </div>
+          </div>
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="outline" onClick={onClose} data-testid="button-cancel-edit-user">Cancel</Button>
+            <Button type="submit" disabled={editMutation.isPending} data-testid="button-save-edit-user">
+              {editMutation.isPending ? "Saving..." : "Save Changes"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ResetPasswordDialog({ user, onClose }: { user: UserWithRole; onClose: () => void }) {
+  const { toast } = useToast();
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  const resetMutation = useMutation({
+    mutationFn: async (data: { newPassword: string }) => {
+      const res = await apiRequest("POST", `/api/admin/users/${user.id}/reset-password`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Password reset", description: `Password has been reset for ${user.firstName} ${user.lastName}.` });
+      onClose();
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast({ title: "Error", description: "Password must be at least 6 characters", variant: "destructive" });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast({ title: "Error", description: "Passwords do not match", variant: "destructive" });
+      return;
+    }
+    resetMutation.mutate({ newPassword });
+  };
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="font-display">Reset Password</DialogTitle>
+          <DialogDescription>Set a new password for {user.firstName} {user.lastName}.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+          <div className="space-y-2">
+            <Label htmlFor="new-password">New Password</Label>
+            <div className="relative">
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input id="new-password" type="password" data-testid="input-new-password" placeholder="Min 6 characters" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="pl-9" autoComplete="new-password" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="confirm-password">Confirm Password</Label>
+            <div className="relative">
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input id="confirm-password" type="password" data-testid="input-confirm-password" placeholder="Repeat password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="pl-9" autoComplete="new-password" />
+            </div>
+          </div>
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="outline" onClick={onClose} data-testid="button-cancel-reset-password">Cancel</Button>
+            <Button type="submit" disabled={resetMutation.isPending} data-testid="button-submit-reset-password">
+              {resetMutation.isPending ? "Resetting..." : "Reset Password"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function UserManagement() {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState("");
+  const [editingUser, setEditingUser] = useState<UserWithRole | null>(null);
+  const [resetPasswordUser, setResetPasswordUser] = useState<UserWithRole | null>(null);
 
   const { data: users, isLoading } = useQuery<UserWithRole[]>({
     queryKey: ["/api/admin/users"],
@@ -537,29 +672,37 @@ function UserManagement() {
                     </span>
                   </TableCell>
                   <TableCell>
-                    <Select
-                      value={user.role}
-                      onValueChange={(value: string) =>
-                        updateRoleMutation.mutate({ userId: user.id, role: value as AppRole })
-                      }
-                      disabled={updateRoleMutation.isPending}
-                    >
-                      <SelectTrigger data-testid={`select-role-${user.id}`} className="w-[160px]">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="admin">Admin</SelectItem>
-                        <SelectItem value="pmo_manager">PMO Manager</SelectItem>
-                        <SelectItem value="project_manager">Project Manager</SelectItem>
-                        <SelectItem value="viewer">Viewer</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <div className="flex items-center gap-1">
+                      <Select
+                        value={user.role}
+                        onValueChange={(value: string) =>
+                          updateRoleMutation.mutate({ userId: user.id, role: value as AppRole })
+                        }
+                        disabled={updateRoleMutation.isPending}
+                      >
+                        <SelectTrigger data-testid={`select-role-${user.id}`} className="w-[140px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="admin">Admin</SelectItem>
+                          <SelectItem value="pmo_manager">PMO Manager</SelectItem>
+                          <SelectItem value="project_manager">Project Manager</SelectItem>
+                          <SelectItem value="viewer">Viewer</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Button variant="ghost" size="icon" data-testid={`button-edit-user-${user.id}`} onClick={() => setEditingUser(user)} title="Edit User">
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" data-testid={`button-reset-password-${user.id}`} onClick={() => setResetPasswordUser(user)} title="Reset Password">
+                        <KeyRound className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
               {filtered?.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                     <Users className="w-10 h-10 mx-auto mb-3 opacity-30" />
                     <p className="font-medium">No users found</p>
                     <p className="text-sm">Try adjusting your search criteria.</p>
@@ -570,6 +713,8 @@ function UserManagement() {
           </Table>
         </div>
       </CardContent>
+      {editingUser && <EditUserDialog user={editingUser} onClose={() => setEditingUser(null)} />}
+      {resetPasswordUser && <ResetPasswordDialog user={resetPasswordUser} onClose={() => setResetPasswordUser(null)} />}
     </Card>
   );
 }

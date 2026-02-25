@@ -1,20 +1,22 @@
-import { useState, type DragEvent } from "react";
+import { useState, useRef, type DragEvent, type ChangeEvent } from "react";
 import { Link } from "wouter";
 import { useProjects, useCreateProject, useUpdateProject } from "@/hooks/use-projects";
 import { RagBadge, StatusBadge } from "@/components/ui-badges";
 import { format } from "date-fns";
-import { Plus, Search, Building2, Calendar, FileText, LayoutGrid, Columns3 } from "lucide-react";
+import { Plus, Search, Building2, Calendar, FileText, LayoutGrid, Columns3, Upload, Download, CheckCircle2, AlertCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useForm } from "react-hook-form";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
@@ -161,6 +163,237 @@ function KanbanColumn({
   );
 }
 
+const CSV_TEMPLATE_HEADERS = "name,businessUnit,projectType,priority,sponsor,pmoOwner,location,description,plannedStartDate,plannedEndDate,approvedBudget";
+const CSV_TEMPLATE_EXAMPLE = `Dubai Marina Office Fitout,Commercial Real Estate,Fitout,Critical,Abdullah Sheikh,Ahmed Al Mansouri,Dubai,Complete office fitout,2026-01-15,2026-06-30,2500000`;
+
+function parseCSV(text: string): Record<string, string>[] {
+  const lines = text.trim().split(/\r?\n/);
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(",").map(h => h.trim());
+  return lines.slice(1).filter(l => l.trim()).map(line => {
+    const values: string[] = [];
+    let current = "";
+    let inQuotes = false;
+    for (const char of line) {
+      if (char === '"') { inQuotes = !inQuotes; }
+      else if (char === ',' && !inQuotes) { values.push(current.trim()); current = ""; }
+      else { current += char; }
+    }
+    values.push(current.trim());
+    const row: Record<string, string> = {};
+    headers.forEach((h, i) => { row[h] = values[i] || ""; });
+    return row;
+  });
+}
+
+function ImportProjectsDialog() {
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [parsedProjects, setParsedProjects] = useState<Record<string, string>[]>([]);
+  const [importResult, setImportResult] = useState<{ imported: number; errors: string[] } | null>(null);
+  const [fileName, setFileName] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const importMutation = useMutation({
+    mutationFn: async (projects: Record<string, string>[]) => {
+      const mapped = projects.map(p => ({
+        name: p.name || "",
+        businessUnit: p.businessUnit || "",
+        projectType: p.projectType || "",
+        priority: p.priority || "Medium",
+        sponsor: p.sponsor || "",
+        pmoOwner: p.pmoOwner || "",
+        location: p.location || null,
+        description: p.description || "",
+        plannedStartDate: p.plannedStartDate || null,
+        plannedEndDate: p.plannedEndDate || null,
+        approvedBudget: p.approvedBudget ? Number(p.approvedBudget) : 0,
+      }));
+      const res = await apiRequest("POST", "/api/projects/import", { projects: mapped });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setImportResult(data);
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      if (data.imported > 0) {
+        toast({ title: `${data.imported} project(s) imported`, description: data.errors.length > 0 ? `${data.errors.length} error(s) occurred` : "All projects imported successfully." });
+      }
+    },
+    onError: (error: Error) => {
+      toast({ title: "Import failed", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    setImportResult(null);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = ev.target?.result as string;
+      if (file.name.endsWith(".json")) {
+        try {
+          const data = JSON.parse(text);
+          setParsedProjects(Array.isArray(data) ? data : [data]);
+        } catch {
+          toast({ title: "Invalid JSON file", variant: "destructive" });
+          setParsedProjects([]);
+        }
+      } else {
+        const rows = parseCSV(text);
+        if (rows.length === 0) {
+          toast({ title: "No valid rows found in CSV", variant: "destructive" });
+        }
+        setParsedProjects(rows);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const downloadTemplate = () => {
+    const content = CSV_TEMPLATE_HEADERS + "\n" + CSV_TEMPLATE_EXAMPLE;
+    const blob = new Blob([content], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "project_import_template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleClose = () => {
+    setOpen(false);
+    setParsedProjects([]);
+    setImportResult(null);
+    setFileName("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => v ? setOpen(true) : handleClose()}>
+      <DialogTrigger asChild>
+        <Button variant="outline" data-testid="button-import-projects">
+          <Upload className="w-4 h-4 mr-2" />
+          Import
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl">
+        <DialogHeader>
+          <DialogTitle className="text-2xl font-display">Import Projects</DialogTitle>
+          <DialogDescription>Upload a CSV or JSON file to bulk-import projects.</DialogDescription>
+        </DialogHeader>
+
+        {importResult ? (
+          <div className="space-y-4 py-4">
+            <div className="flex items-center gap-3 p-4 bg-emerald-50 dark:bg-emerald-900/20 rounded-lg border border-emerald-200 dark:border-emerald-800">
+              <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+              <div>
+                <p className="font-semibold text-emerald-800 dark:text-emerald-300">{importResult.imported} project(s) imported successfully</p>
+              </div>
+            </div>
+            {importResult.errors.length > 0 && (
+              <div className="p-4 bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-200 dark:border-red-800 space-y-1">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-5 h-5 text-red-600" />
+                  <p className="font-semibold text-red-800 dark:text-red-300">{importResult.errors.length} error(s)</p>
+                </div>
+                {importResult.errors.map((err, i) => (
+                  <p key={i} className="text-sm text-red-600 dark:text-red-400">{err}</p>
+                ))}
+              </div>
+            )}
+            <DialogFooter>
+              <Button onClick={handleClose} data-testid="button-close-import">Done</Button>
+            </DialogFooter>
+          </div>
+        ) : (
+          <div className="space-y-4 py-4">
+            <div className="flex items-center gap-3">
+              <Button variant="outline" size="sm" onClick={downloadTemplate} data-testid="button-download-template">
+                <Download className="w-4 h-4 mr-2" />
+                Download CSV Template
+              </Button>
+              <span className="text-xs text-muted-foreground">Use this template to prepare your data</span>
+            </div>
+
+            <div
+              className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-primary transition-colors"
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onDrop={(e) => {
+                e.preventDefault(); e.stopPropagation();
+                const file = e.dataTransfer.files?.[0];
+                if (file && fileInputRef.current) {
+                  const dt = new DataTransfer();
+                  dt.items.add(file);
+                  fileInputRef.current.files = dt.files;
+                  fileInputRef.current.dispatchEvent(new Event("change", { bubbles: true }));
+                }
+              }}
+            >
+              <Upload className="w-10 h-10 mx-auto mb-3 text-muted-foreground" />
+              <p className="font-medium text-foreground">{fileName || "Click or drag & drop a file here"}</p>
+              <p className="text-sm text-muted-foreground mt-1">Supports CSV and JSON files</p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,.json"
+                className="hidden"
+                onChange={handleFileChange}
+                data-testid="input-import-file"
+              />
+            </div>
+
+            {parsedProjects.length > 0 && (
+              <>
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-foreground">{parsedProjects.length} project(s) found</p>
+                  <Button variant="ghost" size="sm" onClick={() => { setParsedProjects([]); setFileName(""); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
+                    <X className="w-4 h-4 mr-1" /> Clear
+                  </Button>
+                </div>
+                <div className="overflow-x-auto max-h-64 border rounded-lg">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="font-semibold">#</TableHead>
+                        <TableHead className="font-semibold">Name</TableHead>
+                        <TableHead className="font-semibold">Business Unit</TableHead>
+                        <TableHead className="font-semibold">Type</TableHead>
+                        <TableHead className="font-semibold">Priority</TableHead>
+                        <TableHead className="font-semibold">Budget (AED)</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {parsedProjects.map((p, i) => (
+                        <TableRow key={i} data-testid={`row-import-preview-${i}`}>
+                          <TableCell className="text-muted-foreground">{i + 1}</TableCell>
+                          <TableCell className="font-medium">{p.name || "—"}</TableCell>
+                          <TableCell>{p.businessUnit || "—"}</TableCell>
+                          <TableCell>{p.projectType || "—"}</TableCell>
+                          <TableCell>{p.priority || "Medium"}</TableCell>
+                          <TableCell>{p.approvedBudget ? Number(p.approvedBudget).toLocaleString() : "0"}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={handleClose} data-testid="button-cancel-import">Cancel</Button>
+                  <Button onClick={() => importMutation.mutate(parsedProjects)} disabled={importMutation.isPending} data-testid="button-submit-import">
+                    {importMutation.isPending ? "Importing..." : `Import ${parsedProjects.length} Project(s)`}
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function ProjectsList() {
   const { data: projects, isLoading } = useProjects();
   const [search, setSearch] = useState("");
@@ -256,7 +489,9 @@ export default function ProjectsList() {
           <p className="text-muted-foreground mt-1">Manage and monitor all infrastructure initiatives.</p>
         </div>
 
-        <Dialog open={open} onOpenChange={setOpen}>
+        <div className="flex items-center gap-2">
+          <ImportProjectsDialog />
+          <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
             <Button data-testid="button-new-project">
               <Plus className="w-4 h-4 mr-2" />
@@ -332,6 +567,7 @@ export default function ProjectsList() {
             </Form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
