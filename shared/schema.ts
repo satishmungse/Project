@@ -4,6 +4,37 @@ import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+export * from "./models/auth";
+
+export const userRoles = pgTable("user_roles", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  role: text("role").notNull().default("viewer"),
+  assignedBy: varchar("assigned_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const activityLogs = pgTable("activity_logs", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  userName: text("user_name"),
+  action: text("action").notNull(),
+  entityType: text("entity_type").notNull(),
+  entityId: integer("entity_id"),
+  details: text("details"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const comments = pgTable("comments", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  stageId: integer("stage_id").references(() => stages.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull(),
+  userName: text("user_name"),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const projects = pgTable("projects", {
   id: serial("id").primaryKey(),
   projectId: varchar("project_id", { length: 50 }).notNull().unique(),
@@ -21,6 +52,7 @@ export const projects = pgTable("projects", {
   status: text("status").notNull().default("Pending"),
   ragStatus: text("rag_status").notNull().default("Green"),
   description: text("description"),
+  createdBy: varchar("created_by"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -95,6 +127,7 @@ export const projectsRelations = relations(projects, ({ many }) => ({
   stages: many(stages),
   alerts: many(alerts),
   financialImpacts: many(financialImpacts),
+  comments: many(comments),
 }));
 
 export const stakeholdersRelations = relations(stakeholders, ({ many }) => ({
@@ -103,57 +136,40 @@ export const stakeholdersRelations = relations(stakeholders, ({ many }) => ({
 }));
 
 export const projectStakeholdersRelations = relations(projectStakeholders, ({ one }) => ({
-  project: one(projects, {
-    fields: [projectStakeholders.projectId],
-    references: [projects.id],
-  }),
-  stakeholder: one(stakeholders, {
-    fields: [projectStakeholders.stakeholderId],
-    references: [stakeholders.id],
-  }),
+  project: one(projects, { fields: [projectStakeholders.projectId], references: [projects.id] }),
+  stakeholder: one(stakeholders, { fields: [projectStakeholders.stakeholderId], references: [stakeholders.id] }),
 }));
 
 export const stagesRelations = relations(stages, ({ one, many }) => ({
-  project: one(projects, {
-    fields: [stages.projectId],
-    references: [projects.id],
-  }),
-  owner: one(stakeholders, {
-    fields: [stages.ownerId],
-    references: [stakeholders.id],
-  }),
+  project: one(projects, { fields: [stages.projectId], references: [projects.id] }),
+  owner: one(stakeholders, { fields: [stages.ownerId], references: [stakeholders.id] }),
   alerts: many(alerts),
   financialImpacts: many(financialImpacts),
+  comments: many(comments),
 }));
 
 export const alertsRelations = relations(alerts, ({ one }) => ({
-  project: one(projects, {
-    fields: [alerts.projectId],
-    references: [projects.id],
-  }),
-  stage: one(stages, {
-    fields: [alerts.stageId],
-    references: [stages.id],
-  }),
+  project: one(projects, { fields: [alerts.projectId], references: [projects.id] }),
+  stage: one(stages, { fields: [alerts.stageId], references: [stages.id] }),
 }));
 
 export const financialImpactsRelations = relations(financialImpacts, ({ one }) => ({
-  project: one(projects, {
-    fields: [financialImpacts.projectId],
-    references: [projects.id],
-  }),
-  stage: one(stages, {
-    fields: [financialImpacts.stageId],
-    references: [stages.id],
-  }),
+  project: one(projects, { fields: [financialImpacts.projectId], references: [projects.id] }),
+  stage: one(stages, { fields: [financialImpacts.stageId], references: [stages.id] }),
 }));
 
-export const insertProjectSchema = createInsertSchema(projects).omit({ id: true, createdAt: true, updatedAt: true });
+export const commentsRelations = relations(comments, ({ one }) => ({
+  project: one(projects, { fields: [comments.projectId], references: [projects.id] }),
+  stage: one(stages, { fields: [comments.stageId], references: [stages.id] }),
+}));
+
+export const insertProjectSchema = createInsertSchema(projects).omit({ id: true, createdAt: true, updatedAt: true, createdBy: true });
 export const insertStakeholderSchema = createInsertSchema(stakeholders).omit({ id: true, createdAt: true });
 export const insertProjectStakeholderSchema = createInsertSchema(projectStakeholders).omit({ id: true, createdAt: true });
 export const insertStageSchema = createInsertSchema(stages).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertAlertSchema = createInsertSchema(alerts).omit({ id: true, createdAt: true });
 export const insertFinancialImpactSchema = createInsertSchema(financialImpacts).omit({ id: true, createdAt: true });
+export const insertCommentSchema = createInsertSchema(comments).omit({ id: true, createdAt: true, userId: true, userName: true });
 
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = z.infer<typeof insertProjectSchema>;
@@ -182,11 +198,18 @@ export type FinancialImpact = typeof financialImpacts.$inferSelect;
 export type InsertFinancialImpact = z.infer<typeof insertFinancialImpactSchema>;
 export type CreateFinancialImpactRequest = InsertFinancialImpact;
 
+export type Comment = typeof comments.$inferSelect;
+export type InsertComment = z.infer<typeof insertCommentSchema>;
+
+export type UserRole = typeof userRoles.$inferSelect;
+export type ActivityLog = typeof activityLogs.$inferSelect;
+
 export interface ProjectWithDetails extends Project {
   stakeholders?: (ProjectStakeholder & { stakeholder: Stakeholder })[];
   stages?: (Stage & { owner?: Stakeholder })[];
   alerts?: Alert[];
   financialImpacts?: FinancialImpact[];
+  comments?: Comment[];
 }
 
 export interface DashboardStats {
@@ -199,4 +222,16 @@ export interface DashboardStats {
   amberProjects: number;
   greenProjects: number;
   unresolvedAlerts: number;
+}
+
+export type AppRole = "admin" | "pmo_manager" | "project_manager" | "viewer";
+
+export interface UserWithRole {
+  id: string;
+  email: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  profileImageUrl: string | null;
+  role: AppRole;
+  createdAt: Date | null;
 }

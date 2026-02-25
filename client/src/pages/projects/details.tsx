@@ -4,10 +4,15 @@ import { useProject, useUpdateProject, useDeleteProject } from "@/hooks/use-proj
 import { useStakeholders, useAddProjectStakeholder, useRemoveProjectStakeholder } from "@/hooks/use-stakeholders";
 import { useCreateStage, useUpdateStage } from "@/hooks/use-stages";
 import { useCreateFinancialImpact } from "@/hooks/use-financial";
+import { useAuth } from "@/hooks/use-auth";
 import { RagBadge, StatusBadge, SeverityBadge } from "@/components/ui-badges";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import type { Comment } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -145,7 +150,7 @@ export default function ProjectDetails() {
 
       <Tabs defaultValue="overview" className="w-full">
         <TabsList className="bg-card border shadow-sm p-1 rounded-xl w-full flex overflow-x-auto justify-start h-auto">
-          {["Overview", "Stakeholders", "Stages & SLAs", "Financial Impact", "Alerts"].map(tab => (
+          {["Overview", "Stakeholders", "Stages & SLAs", "Financial Impact", "Alerts", "Comments"].map(tab => (
             <TabsTrigger
               key={tab}
               value={tab.toLowerCase().replace(/ & /g, '-').replace(/ /g, '-')}
@@ -473,6 +478,10 @@ export default function ProjectDetails() {
             )}
           </div>
         </TabsContent>
+
+        <TabsContent value="comments" className="mt-6">
+          <CommentsSection projectId={id} />
+        </TabsContent>
       </Tabs>
 
       <EditProjectDialog
@@ -795,6 +804,161 @@ function FinancialImpactForm({ onSubmit, isPending }: any) {
         </Button>
       </form>
     </Form>
+  );
+}
+
+function CommentsSection({ projectId }: { projectId: number }) {
+  const { user, isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [commentText, setCommentText] = useState("");
+
+  const { data: comments = [], isLoading: commentsLoading } = useQuery<Comment[]>({
+    queryKey: ['/api/projects', projectId, 'comments'],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${projectId}/comments`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to load comments");
+      return res.json();
+    },
+  });
+
+  const addComment = useMutation({
+    mutationFn: async (content: string) => {
+      const res = await apiRequest("POST", `/api/projects/${projectId}/comments`, { content });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId, 'comments'] });
+      setCommentText("");
+      toast({ title: "Comment added" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Failed to add comment", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const deleteComment = useMutation({
+    mutationFn: async (commentId: number) => {
+      await apiRequest("DELETE", `/api/comments/${commentId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId, 'comments'] });
+      toast({ title: "Comment deleted" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Failed to delete comment", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const getInitials = (name: string | null | undefined) => {
+    if (!name) return "?";
+    return name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentText.trim()) return;
+    addComment.mutate(commentText.trim());
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <MessageSquare className="w-5 h-5 text-muted-foreground" />
+        <h2 className="text-lg font-bold" data-testid="text-comments-heading">
+          Comments ({comments.length})
+        </h2>
+      </div>
+
+      {isAuthenticated && (
+        <Card className="rounded-2xl shadow-sm border">
+          <CardContent className="p-4">
+            <form onSubmit={handleSubmit} className="flex gap-3">
+              <Avatar className="shrink-0">
+                <AvatarFallback className="text-xs bg-primary/10 text-primary">
+                  {getInitials(user?.firstName || user?.email)}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex-1 flex gap-2">
+                <Textarea
+                  data-testid="input-comment"
+                  placeholder="Add a comment..."
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  className="min-h-[44px] resize-none flex-1"
+                />
+                <Button
+                  type="submit"
+                  size="icon"
+                  data-testid="button-submit-comment"
+                  disabled={addComment.isPending || !commentText.trim()}
+                >
+                  <Send className="w-4 h-4" />
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {commentsLoading && (
+        <div className="space-y-4">
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <Skeleton className="h-20 w-full rounded-xl" />
+        </div>
+      )}
+
+      {!commentsLoading && comments.length === 0 && (
+        <div className="p-8 text-center text-muted-foreground bg-accent/20 rounded-2xl border border-dashed">
+          No comments yet. Be the first to add a comment.
+        </div>
+      )}
+
+      {!commentsLoading && comments.length > 0 && (
+        <div className="space-y-4">
+          {comments.map((comment: Comment) => (
+            <div
+              key={comment.id}
+              data-testid={`card-comment-${comment.id}`}
+              className="flex gap-3 p-4 bg-card rounded-xl border"
+            >
+              <Avatar className="shrink-0">
+                <AvatarFallback className="text-xs bg-muted text-muted-foreground">
+                  {getInitials(comment.userName)}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-medium text-sm text-foreground" data-testid={`text-comment-author-${comment.id}`}>
+                    {comment.userName || "Unknown User"}
+                  </span>
+                  <span className="text-xs text-muted-foreground" data-testid={`text-comment-time-${comment.id}`}>
+                    {comment.createdAt ? format(new Date(comment.createdAt), 'MMM dd, yyyy HH:mm') : ''}
+                  </span>
+                </div>
+                <p className="text-sm text-foreground mt-1 whitespace-pre-wrap" data-testid={`text-comment-content-${comment.id}`}>
+                  {comment.content}
+                </p>
+              </div>
+              {user && user.id === comment.userId && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  data-testid={`button-delete-comment-${comment.id}`}
+                  onClick={() => {
+                    if (confirm("Delete this comment?")) {
+                      deleteComment.mutate(comment.id);
+                    }
+                  }}
+                >
+                  <Trash2 className="w-4 h-4 text-destructive" />
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

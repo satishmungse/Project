@@ -1,13 +1,14 @@
 # InfraTrack - AI-Enabled Infrastructure Project Tracking & SLA Management System
 
 ## Overview
-A comprehensive PMO (Project Management Office) system for tracking infrastructure projects, stakeholder SLAs, delays, and financial impacts. Built for managing large portfolios of infrastructure projects involving multiple internal and external stakeholders.
+A comprehensive PMO (Project Management Office) system for tracking infrastructure projects, stakeholder SLAs, delays, and financial impacts. Built for managing large portfolios of infrastructure projects involving multiple internal and external stakeholders. Currency: AED.
 
 ## Architecture
 - **Frontend**: React + TypeScript with Vite, Shadcn UI, TanStack Query, Wouter routing
-- **Backend**: Express.js API server
+- **Backend**: Express.js API server with Replit Auth (OpenID Connect)
 - **Database**: PostgreSQL with Drizzle ORM
 - **Styling**: Tailwind CSS with dark mode support
+- **Auth**: Replit Auth with role-based access control (RBAC)
 
 ## Core Features
 1. **Dashboard** - Executive overview with RAG status, delay stats, financial impact summary
@@ -16,8 +17,25 @@ A comprehensive PMO (Project Management Office) system for tracking infrastructu
 4. **Stage Tracking** - Project stages with SLA monitoring, delay attribution, responsible party
 5. **Financial Impact** - Track delay costs, contractor penalties, recoverable amounts
 6. **Alerts** - SLA breach warnings with severity levels and resolution tracking
+7. **Authentication** - Replit Auth with login/logout flows
+8. **Role-Based Access Control** - 4 roles: Admin, PMO Manager, Project Manager, Viewer
+9. **Admin Panel** - User management with role assignment, activity log viewing
+10. **Activity Logs** - Full audit trail of all mutations (create/update/delete/role changes)
+11. **Comments** - Project-level commenting system for collaboration
+
+## Access Control Roles
+- **admin** - Full access: manage users, assign roles, delete projects/stakeholders
+- **pmo_manager** - Create/edit projects, stages, stakeholders, financial impacts
+- **project_manager** - Create/edit projects, stages, stakeholders, financial impacts
+- **viewer** - Read-only access to all data (default role for new users)
+- First user to sign in is auto-assigned admin role
 
 ## Data Model (shared/schema.ts)
+- `users` - Auth users (Replit Auth managed)
+- `sessions` - Session storage (Replit Auth managed)
+- `userRoles` - Role assignments (admin, pmo_manager, project_manager, viewer)
+- `activityLogs` - Audit trail for all changes
+- `comments` - Project/stage comments
 - `projects` - Main project records with budget, dates, RAG status
 - `stakeholders` - People and organizations involved in projects
 - `projectStakeholders` - Junction table linking stakeholders to projects with SLA config
@@ -26,21 +44,33 @@ A comprehensive PMO (Project Management Office) system for tracking infrastructu
 - `financialImpacts` - Financial impact records per project/stage
 
 ## API Routes (shared/routes.ts)
+- `/api/auth/user` - Current authenticated user
+- `/api/me/role` - Current user's role
+- `/api/login` / `/api/logout` - Auth flows
 - `/api/dashboard/stats` - Dashboard statistics
-- `/api/projects` - CRUD for projects
+- `/api/projects` - CRUD for projects (POST/PUT/DELETE require auth + editor role)
 - `/api/stakeholders` - CRUD for stakeholders
 - `/api/projects/:projectId/stakeholders` - Project stakeholder assignments
 - `/api/projects/:projectId/stages` - Stage management
 - `/api/stages/:id` - Stage updates
 - `/api/alerts` - Alert listing and resolution
 - `/api/projects/:projectId/financial-impacts` - Financial impact records
+- `/api/admin/users` - Admin: list all users with roles
+- `/api/admin/users/:id/role` - Admin: assign role to user
+- `/api/activity-logs` - Activity log listing with filters
+- `/api/projects/:projectId/comments` - Comment CRUD
 
 ## Key Files
-- `shared/schema.ts` - Database schema and types
+- `shared/schema.ts` - Database schema and types (exports auth models)
+- `shared/models/auth.ts` - Auth-related schema (users, sessions)
 - `shared/routes.ts` - API contract definitions
-- `server/routes.ts` - Express route handlers with seed data
+- `server/routes.ts` - Express route handlers with auth middleware + seed data
 - `server/storage.ts` - Database storage layer (DatabaseStorage)
+- `server/replit_integrations/auth/` - Replit Auth module (OIDC, session, user storage)
 - `server/db.ts` - Database connection
+- `client/src/pages/landing.tsx` - Landing page for unauthenticated users
+- `client/src/pages/admin.tsx` - Admin panel (user management + activity logs)
 - `client/src/pages/` - React page components
+- `client/src/hooks/use-auth.ts` - Auth state hook
 - `client/src/hooks/` - Data fetching hooks (TanStack Query)
-- `client/src/components/ui-badges.tsx` - RAG, Status, Severity badge components
+- `client/src/components/app-sidebar.tsx` - Sidebar with role-based nav items

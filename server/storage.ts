@@ -6,6 +6,9 @@ import {
   stages,
   alerts,
   financialImpacts,
+  userRoles,
+  activityLogs,
+  comments,
   type Project,
   type CreateProjectRequest,
   type UpdateProjectRequest,
@@ -23,7 +26,13 @@ import {
   type CreateFinancialImpactRequest,
   type ProjectWithDetails,
   type DashboardStats,
+  type UserRole,
+  type ActivityLog,
+  type Comment,
+  type AppRole,
+  type UserWithRole,
 } from "@shared/schema";
+import { users } from "@shared/models/auth";
 import { eq, desc, sql, and } from "drizzle-orm";
 
 export interface IStorage {
@@ -57,6 +66,17 @@ export interface IStorage {
   
   getProjectFinancialImpacts(projectId: number): Promise<FinancialImpact[]>;
   createFinancialImpact(projectId: number, impact: Omit<CreateFinancialImpactRequest, 'projectId'>): Promise<FinancialImpact>;
+
+  getUserRole(userId: string): Promise<AppRole>;
+  setUserRole(userId: string, role: AppRole, assignedBy?: string): Promise<UserRole>;
+  getAllUsersWithRoles(): Promise<UserWithRole[]>;
+
+  createActivityLog(log: { userId: string; userName?: string; action: string; entityType: string; entityId?: number; details?: string }): Promise<ActivityLog>;
+  getActivityLogs(filters?: { userId?: string; action?: string; entityType?: string }): Promise<ActivityLog[]>;
+
+  getProjectComments(projectId: number): Promise<Comment[]>;
+  createComment(data: { projectId: number; stageId?: number; userId: string; userName?: string; content: string }): Promise<Comment>;
+  deleteComment(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -314,6 +334,74 @@ export class DatabaseStorage implements IStorage {
       .values({ ...impact, projectId })
       .returning();
     return newImpact;
+  }
+
+  async getUserRole(userId: string): Promise<AppRole> {
+    const [role] = await db.select().from(userRoles).where(eq(userRoles.userId, userId));
+    return (role?.role as AppRole) || "viewer";
+  }
+
+  async setUserRole(userId: string, role: AppRole, assignedBy?: string): Promise<UserRole> {
+    const existing = await db.select().from(userRoles).where(eq(userRoles.userId, userId));
+    if (existing.length > 0) {
+      const [updated] = await db
+        .update(userRoles)
+        .set({ role, assignedBy })
+        .where(eq(userRoles.userId, userId))
+        .returning();
+      return updated;
+    }
+    const [created] = await db
+      .insert(userRoles)
+      .values({ userId, role, assignedBy })
+      .returning();
+    return created;
+  }
+
+  async getAllUsersWithRoles(): Promise<UserWithRole[]> {
+    const allUsers = await db.select().from(users);
+    const allRoles = await db.select().from(userRoles);
+    const roleMap = new Map(allRoles.map(r => [r.userId, r.role as AppRole]));
+
+    return allUsers.map(user => ({
+      id: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      profileImageUrl: user.profileImageUrl,
+      role: roleMap.get(user.id) || "viewer",
+      createdAt: user.createdAt,
+    }));
+  }
+
+  async createActivityLog(log: { userId: string; userName?: string; action: string; entityType: string; entityId?: number; details?: string }): Promise<ActivityLog> {
+    const [created] = await db.insert(activityLogs).values(log).returning();
+    return created;
+  }
+
+  async getActivityLogs(filters?: { userId?: string; action?: string; entityType?: string }): Promise<ActivityLog[]> {
+    const conditions = [];
+    if (filters?.userId) conditions.push(eq(activityLogs.userId, filters.userId));
+    if (filters?.action) conditions.push(eq(activityLogs.action, filters.action));
+    if (filters?.entityType) conditions.push(eq(activityLogs.entityType, filters.entityType));
+
+    if (conditions.length > 0) {
+      return await db.select().from(activityLogs).where(and(...conditions)).orderBy(desc(activityLogs.createdAt));
+    }
+    return await db.select().from(activityLogs).orderBy(desc(activityLogs.createdAt));
+  }
+
+  async getProjectComments(projectId: number): Promise<Comment[]> {
+    return await db.select().from(comments).where(eq(comments.projectId, projectId)).orderBy(desc(comments.createdAt));
+  }
+
+  async createComment(data: { projectId: number; stageId?: number; userId: string; userName?: string; content: string }): Promise<Comment> {
+    const [created] = await db.insert(comments).values(data).returning();
+    return created;
+  }
+
+  async deleteComment(id: number): Promise<void> {
+    await db.delete(comments).where(eq(comments.id, id));
   }
 }
 

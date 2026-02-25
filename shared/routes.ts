@@ -6,6 +6,7 @@ import {
   insertStageSchema,
   insertAlertSchema,
   insertFinancialImpactSchema,
+  insertCommentSchema,
 } from './schema';
 
 export const errorSchemas = {
@@ -218,6 +219,89 @@ export const api = {
       },
     },
   },
+  admin: {
+    users: {
+      method: 'GET' as const,
+      path: '/api/admin/users' as const,
+      responses: {
+        200: z.array(z.object({
+          id: z.string(),
+          email: z.string().nullable(),
+          firstName: z.string().nullable(),
+          lastName: z.string().nullable(),
+          profileImageUrl: z.string().nullable(),
+          role: z.enum(['admin', 'pmo_manager', 'project_manager', 'viewer']),
+          createdAt: z.string().nullable(),
+        })),
+        403: errorSchemas.notFound,
+      },
+    },
+    assignRole: {
+      method: 'PUT' as const,
+      path: '/api/admin/users/:id/role' as const,
+      input: z.object({
+        role: z.enum(['admin', 'pmo_manager', 'project_manager', 'viewer']),
+      }),
+      responses: {
+        200: z.any(),
+        400: errorSchemas.validation,
+        403: errorSchemas.notFound,
+        404: errorSchemas.notFound,
+      },
+    },
+  },
+  activityLogs: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/activity-logs' as const,
+      query: z.object({
+        userId: z.string().optional(),
+        action: z.string().optional(),
+        entityType: z.string().optional(),
+        limit: z.coerce.number().optional(),
+        offset: z.coerce.number().optional(),
+      }).optional(),
+      responses: {
+        200: z.array(z.object({
+          id: z.number(),
+          userId: z.string(),
+          userName: z.string().nullable(),
+          action: z.string(),
+          entityType: z.string(),
+          entityId: z.number().nullable(),
+          details: z.string().nullable(),
+          createdAt: z.string().nullable(),
+        })),
+      },
+    },
+  },
+  comments: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/projects/:projectId/comments' as const,
+      responses: {
+        200: z.array(z.any()),
+      },
+    },
+    create: {
+      method: 'POST' as const,
+      path: '/api/projects/:projectId/comments' as const,
+      input: insertCommentSchema.omit({ projectId: true }),
+      responses: {
+        201: z.any(),
+        400: errorSchemas.validation,
+      },
+    },
+    delete: {
+      method: 'DELETE' as const,
+      path: '/api/comments/:id' as const,
+      responses: {
+        204: z.void(),
+        403: errorSchemas.notFound,
+        404: errorSchemas.notFound,
+      },
+    },
+  },
 };
 
 export function buildUrl(path: string, params?: Record<string, string | number>): string {
@@ -237,3 +321,6 @@ export type ProjectResponse = z.infer<typeof api.projects.get.responses[200]>;
 export type StakeholderInput = z.infer<typeof api.stakeholders.create.input>;
 export type StageInput = z.infer<typeof api.stages.create.input>;
 export type DashboardStatsResponse = z.infer<typeof api.dashboard.stats.responses[200]>;
+export type RoleAssignmentInput = z.infer<typeof api.admin.assignRole.input>;
+export type CommentInput = z.infer<typeof api.comments.create.input>;
+export type ActivityLogQuery = z.infer<NonNullable<typeof api.activityLogs.list.query>>;

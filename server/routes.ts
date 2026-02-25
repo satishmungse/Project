@@ -1,14 +1,46 @@
-import type { Express } from "express";
+import type { Express, RequestHandler } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
+import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { api } from "@shared/routes";
 import { z } from "zod";
+import type { AppRole } from "@shared/schema";
+
+function getUserInfo(req: any): { userId: string; userName: string } {
+  const claims = req.user?.claims;
+  return {
+    userId: claims?.sub || "unknown",
+    userName: [claims?.first_name, claims?.last_name].filter(Boolean).join(" ") || claims?.email || "Unknown",
+  };
+}
+
+function isRole(...allowedRoles: AppRole[]): RequestHandler {
+  return async (req: any, res, next) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const role = await storage.getUserRole(userId);
+      if (!allowedRoles.includes(role)) {
+        return res.status(403).json({ message: "Forbidden: insufficient permissions" });
+      }
+      next();
+    } catch {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  };
+}
+
+const isAdmin = isRole("admin");
+const canEdit = isRole("admin", "pmo_manager", "project_manager");
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  
+
+  await setupAuth(app);
+  registerAuthRoutes(app);
+
   app.get(api.dashboard.stats.path, async (req, res) => {
     try {
       const stats = await storage.getDashboardStats();
@@ -42,49 +74,51 @@ export async function registerRoutes(
     }
   });
 
-  app.post(api.projects.create.path, async (req, res) => {
+  app.post(api.projects.create.path, isAuthenticated, canEdit, async (req: any, res) => {
     try {
       const bodySchema = api.projects.create.input.extend({
         approvedBudget: z.coerce.number(),
       });
       const input = bodySchema.parse(req.body);
-      const project = await storage.createProject(input);
+      const { userId, userName } = getUserInfo(req);
+      const project = await storage.createProject({ ...input, createdBy: userId } as any);
+      await storage.createActivityLog({ userId, userName, action: "create", entityType: "project", entityId: project.id, details: `Created project "${project.name}"` });
       res.status(201).json(project);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({
-          message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
-        });
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       }
       console.error("Error creating project:", err);
       res.status(500).json({ message: "Internal server error" });
     }
   });
 
-  app.put(api.projects.update.path, async (req, res) => {
+  app.put(api.projects.update.path, isAuthenticated, canEdit, async (req: any, res) => {
     try {
       const bodySchema = api.projects.update.input.extend({
         approvedBudget: z.coerce.number().optional(),
       });
       const input = bodySchema.parse(req.body);
       const project = await storage.updateProject(Number(req.params.id), input);
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "update", entityType: "project", entityId: project.id, details: `Updated project "${project.name}"` });
       res.json(project);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({
-          message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
-        });
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       }
       console.error("Error updating project:", err);
       res.status(500).json({ message: "Internal server error" });
     }
   });
 
-  app.delete(api.projects.delete.path, async (req, res) => {
+  app.delete(api.projects.delete.path, isAuthenticated, isAdmin, async (req: any, res) => {
     try {
-      await storage.deleteProject(Number(req.params.id));
+      const id = Number(req.params.id);
+      const project = await storage.getProject(id);
+      await storage.deleteProject(id);
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "delete", entityType: "project", entityId: id, details: `Deleted project "${project?.name || id}"` });
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting project:", error);
@@ -102,43 +136,43 @@ export async function registerRoutes(
     }
   });
 
-  app.post(api.stakeholders.create.path, async (req, res) => {
+  app.post(api.stakeholders.create.path, isAuthenticated, canEdit, async (req: any, res) => {
     try {
       const input = api.stakeholders.create.input.parse(req.body);
       const stakeholder = await storage.createStakeholder(input);
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "create", entityType: "stakeholder", entityId: stakeholder.id, details: `Created stakeholder "${stakeholder.name}"` });
       res.status(201).json(stakeholder);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({
-          message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
-        });
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       }
       console.error("Error creating stakeholder:", err);
       res.status(500).json({ message: "Internal server error" });
     }
   });
 
-  app.put(api.stakeholders.update.path, async (req, res) => {
+  app.put(api.stakeholders.update.path, isAuthenticated, canEdit, async (req: any, res) => {
     try {
       const input = api.stakeholders.update.input.parse(req.body);
       const stakeholder = await storage.updateStakeholder(Number(req.params.id), input);
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "update", entityType: "stakeholder", entityId: stakeholder.id, details: `Updated stakeholder "${stakeholder.name}"` });
       res.json(stakeholder);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({
-          message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
-        });
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       }
       console.error("Error updating stakeholder:", err);
       res.status(500).json({ message: "Internal server error" });
     }
   });
 
-  app.delete(api.stakeholders.delete.path, async (req, res) => {
+  app.delete(api.stakeholders.delete.path, isAuthenticated, isAdmin, async (req: any, res) => {
     try {
       await storage.deleteStakeholder(Number(req.params.id));
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "delete", entityType: "stakeholder", entityId: Number(req.params.id), details: `Deleted stakeholder #${req.params.id}` });
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting stakeholder:", error);
@@ -156,7 +190,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post(api.projectStakeholders.add.path, async (req, res) => {
+  app.post(api.projectStakeholders.add.path, isAuthenticated, canEdit, async (req, res) => {
     try {
       const bodySchema = api.projectStakeholders.add.input.extend({
         stakeholderId: z.coerce.number(),
@@ -168,22 +202,16 @@ export async function registerRoutes(
       res.status(201).json(ps);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({
-          message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
-        });
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       }
       console.error("Error adding project stakeholder:", err);
       res.status(500).json({ message: "Internal server error" });
     }
   });
 
-  app.delete(api.projectStakeholders.remove.path, async (req, res) => {
+  app.delete(api.projectStakeholders.remove.path, isAuthenticated, canEdit, async (req, res) => {
     try {
-      await storage.removeProjectStakeholder(
-        Number(req.params.projectId),
-        Number(req.params.stakeholderId)
-      );
+      await storage.removeProjectStakeholder(Number(req.params.projectId), Number(req.params.stakeholderId));
       res.status(204).send();
     } catch (error) {
       console.error("Error removing project stakeholder:", error);
@@ -201,7 +229,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post(api.stages.create.path, async (req, res) => {
+  app.post(api.stages.create.path, isAuthenticated, canEdit, async (req, res) => {
     try {
       const bodySchema = api.stages.create.input.extend({
         sequence: z.coerce.number(),
@@ -214,17 +242,14 @@ export async function registerRoutes(
       res.status(201).json(stage);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({
-          message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
-        });
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       }
       console.error("Error creating stage:", err);
       res.status(500).json({ message: "Internal server error" });
     }
   });
 
-  app.put(api.stages.update.path, async (req, res) => {
+  app.put(api.stages.update.path, isAuthenticated, canEdit, async (req, res) => {
     try {
       const bodySchema = api.stages.update.input.extend({
         sequence: z.coerce.number().optional(),
@@ -237,17 +262,14 @@ export async function registerRoutes(
       res.json(stage);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({
-          message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
-        });
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       }
       console.error("Error updating stage:", err);
       res.status(500).json({ message: "Internal server error" });
     }
   });
 
-  app.delete(api.stages.delete.path, async (req, res) => {
+  app.delete(api.stages.delete.path, isAuthenticated, canEdit, async (req, res) => {
     try {
       await storage.deleteStage(Number(req.params.id));
       res.status(204).send();
@@ -267,7 +289,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch(api.alerts.resolve.path, async (req, res) => {
+  app.patch(api.alerts.resolve.path, isAuthenticated, canEdit, async (req, res) => {
     try {
       const alert = await storage.resolveAlert(Number(req.params.id));
       res.json(alert);
@@ -287,7 +309,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post(api.financialImpacts.create.path, async (req, res) => {
+  app.post(api.financialImpacts.create.path, isAuthenticated, canEdit, async (req, res) => {
     try {
       const bodySchema = api.financialImpacts.create.input.extend({
         stageId: z.coerce.number().optional(),
@@ -300,12 +322,108 @@ export async function registerRoutes(
       res.status(201).json(impact);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({
-          message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
-        });
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       }
       console.error("Error creating financial impact:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get(api.admin.users.path, isAuthenticated, isAdmin, async (req, res) => {
+    try {
+      const users = await storage.getAllUsersWithRoles();
+      res.json(users);
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put(api.admin.assignRole.path, isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const input = api.admin.assignRole.input.parse(req.body);
+      const targetUserId = req.params.id;
+      const { userId, userName } = getUserInfo(req);
+      await storage.setUserRole(targetUserId, input.role as AppRole, userId);
+      await storage.createActivityLog({ userId, userName, action: "assign_role", entityType: "user", entityId: null, details: `Assigned role "${input.role}" to user ${targetUserId}` });
+      res.json({ message: "Role updated successfully" });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+      }
+      console.error("Error assigning role:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get(api.activityLogs.list.path, isAuthenticated, async (req, res) => {
+    try {
+      const filters: any = {};
+      if (req.query.userId) filters.userId = String(req.query.userId);
+      if (req.query.action) filters.action = String(req.query.action);
+      if (req.query.entityType) filters.entityType = String(req.query.entityType);
+      if (req.query.limit) filters.limit = Number(req.query.limit);
+      if (req.query.offset) filters.offset = Number(req.query.offset);
+      const logs = await storage.getActivityLogs(filters);
+      res.json(logs);
+    } catch (error) {
+      console.error("Error fetching activity logs:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get(api.comments.list.path, async (req, res) => {
+    try {
+      const comments = await storage.getProjectComments(Number(req.params.projectId));
+      res.json(comments);
+    } catch (error) {
+      console.error("Error fetching comments:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post(api.comments.create.path, isAuthenticated, async (req: any, res) => {
+    try {
+      const input = api.comments.create.input.parse(req.body);
+      const { userId, userName } = getUserInfo(req);
+      const comment = await storage.createComment({
+        ...input,
+        projectId: Number(req.params.projectId),
+        userId,
+        userName,
+      });
+      res.status(201).json(comment);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+      }
+      console.error("Error creating comment:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete(api.comments.delete.path, isAuthenticated, async (req: any, res) => {
+    try {
+      const { userId } = getUserInfo(req);
+      const role = await storage.getUserRole(userId);
+      if (role !== "admin") {
+        return res.status(403).json({ message: "Only admins can delete comments" });
+      }
+      await storage.deleteComment(Number(req.params.id));
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting comment:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/me/role", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      const role = await storage.getUserRole(userId);
+      res.json({ role });
+    } catch (error) {
+      console.error("Error fetching user role:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
