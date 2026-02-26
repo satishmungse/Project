@@ -898,7 +898,22 @@ export async function registerRoutes(
       const stageId = Number(req.params.stageId);
       const stage = await storage.getStage(stageId);
       if (!stage) return res.status(404).json({ message: "Stage not found" });
-      const subTask = await storage.createSubTask({ ...req.body, stageId, projectId: stage.projectId });
+      const body = { ...req.body };
+      const dateFields = ['plannedStartDate', 'plannedEndDate', 'actualStartDate', 'actualEndDate'];
+      for (const f of dateFields) {
+        if (body[f] && typeof body[f] === 'string') {
+          body[f] = new Date(body[f]);
+        } else if (body[f] === '' || body[f] === undefined) {
+          body[f] = null;
+        }
+      }
+      const numericFields = ['estimatedCost', 'actualCost', 'slaWorkingDays', 'percentComplete'];
+      for (const f of numericFields) {
+        if (body[f] === '' || body[f] === undefined) {
+          body[f] = null;
+        }
+      }
+      const subTask = await storage.createSubTask({ ...body, stageId, projectId: stage.projectId });
       if (subTask.assignee) {
         await notifyAssignee(subTask.assignee, subTask.name, stageId, stage.projectId);
       }
@@ -915,7 +930,22 @@ export async function registerRoutes(
   app.put("/api/subtasks/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const existing = await storage.getSubTask(Number(req.params.id));
-      const subTask = await storage.updateSubTask(Number(req.params.id), req.body);
+      const body = { ...req.body };
+      const dateFields = ['plannedStartDate', 'plannedEndDate', 'actualStartDate', 'actualEndDate'];
+      for (const f of dateFields) {
+        if (body[f] && typeof body[f] === 'string') {
+          body[f] = new Date(body[f]);
+        } else if (body[f] === '') {
+          body[f] = null;
+        }
+      }
+      const numericFields = ['estimatedCost', 'actualCost', 'slaWorkingDays', 'percentComplete'];
+      for (const f of numericFields) {
+        if (body[f] === '' || body[f] === undefined) {
+          body[f] = null;
+        }
+      }
+      const subTask = await storage.updateSubTask(Number(req.params.id), body);
       if (subTask.assignee && subTask.assignee !== existing?.assignee) {
         const stage = existing?.stageId ? await storage.getStage(existing.stageId) : null;
         await notifyAssignee(subTask.assignee, subTask.name, existing?.stageId || 0, stage?.projectId);
