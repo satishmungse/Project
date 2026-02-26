@@ -215,7 +215,7 @@ function CostsSection({ projectId, approvedBudget }: { projectId: number; approv
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "costs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
       toast({ title: "Cost added" });
       setAddOpen(false);
       setDescription("");
@@ -235,7 +235,7 @@ function CostsSection({ projectId, approvedBudget }: { projectId: number; approv
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "costs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
       toast({ title: "Cost entry deleted" });
     },
     onError: (err: Error) => {
@@ -1249,7 +1249,8 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allSta
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects'] });
       setAddOpen(false);
       toast({ title: "Sub-task added" });
     },
@@ -1270,7 +1271,8 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allSta
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects'] });
       setEditId(null);
       toast({ title: "Sub-task updated" });
     },
@@ -1282,7 +1284,8 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allSta
       await apiRequest("DELETE", `/api/subtasks/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects'] });
       toast({ title: "Sub-task deleted" });
     },
     onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
@@ -1509,7 +1512,7 @@ function RiskRegisterSection({ projectId, risks }: { projectId: number; risks: P
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
       setAddOpen(false);
       toast({ title: "Risk added to register" });
     },
@@ -1522,7 +1525,7 @@ function RiskRegisterSection({ projectId, risks }: { projectId: number; risks: P
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
       setEditId(null);
       setTriggerOpen(null);
       toast({ title: "Risk updated" });
@@ -1535,7 +1538,7 @@ function RiskRegisterSection({ projectId, risks }: { projectId: number; risks: P
       await apiRequest("DELETE", `/api/risks/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
       toast({ title: "Risk removed" });
     },
     onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
@@ -2018,7 +2021,7 @@ function PenaltyLedgerSection({ projectId, penalties }: { projectId: number; pen
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
       setAddOpen(false);
       toast({ title: "Penalty rule added" });
     },
@@ -2031,7 +2034,7 @@ function PenaltyLedgerSection({ projectId, penalties }: { projectId: number; pen
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
       setUpdateOpen(null);
       setUpdateAmount("");
       setWaiverReason("");
@@ -2044,7 +2047,7 @@ function PenaltyLedgerSection({ projectId, penalties }: { projectId: number; pen
   const deletePenalty = useMutation({
     mutationFn: async (id: number) => { await apiRequest("DELETE", `/api/penalties/${id}`); },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
       toast({ title: "Penalty deleted" });
     },
     onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
