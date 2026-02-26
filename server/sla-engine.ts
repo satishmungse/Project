@@ -3,6 +3,7 @@ import { subTasks } from "@shared/schema";
 import type { IStorage } from "./storage";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
+import { sendSlaAlertEmail } from "./email-service";
 
 function countWorkingDays(start: Date, end: Date): number {
   let count = 0;
@@ -97,6 +98,15 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
 
           const notifiedUserIds = new Set<string>();
 
+          const emailParams = {
+            projectName: project.name,
+            projectId,
+            stageName: stage.name,
+            alertType: threshold.type as "SLA Breach" | "SLA Warning" | "At Risk",
+            severity: threshold.severity as "Critical" | "High" | "Medium",
+            percentConsumed: result.percentConsumed,
+          };
+
           const ownerName = (stage as any).owner?.name;
           if (ownerName) {
             const matchedUser = allUsers.find(u => {
@@ -112,6 +122,9 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
                 message: `${threshold.msg} on project "${project.name}"`,
                 link: `/projects/${projectId}`,
               });
+              if (matchedUser.email) {
+                sendSlaAlertEmail({ ...emailParams, recipientEmail: matchedUser.email, recipientName: [matchedUser.firstName, matchedUser.lastName].filter(Boolean).join(" ") || matchedUser.username || "Team Member" }).catch(() => {});
+              }
             }
           }
 
@@ -130,6 +143,9 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
                 message: `${threshold.msg} on project "${project.name}"`,
                 link: `/projects/${projectId}`,
               });
+              if (pmoUser.email) {
+                sendSlaAlertEmail({ ...emailParams, recipientEmail: pmoUser.email, recipientName: [pmoUser.firstName, pmoUser.lastName].filter(Boolean).join(" ") || pmoUser.username || "PMO Owner" }).catch(() => {});
+              }
             }
           }
 
@@ -144,6 +160,9 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
                 message: `${threshold.msg} on project "${project.name}"`,
                 link: `/projects/${projectId}`,
               });
+              if (admin.email) {
+                sendSlaAlertEmail({ ...emailParams, recipientEmail: admin.email, recipientName: [admin.firstName, admin.lastName].filter(Boolean).join(" ") || admin.username || "Admin" }).catch(() => {});
+              }
             }
           }
 
@@ -168,6 +187,9 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
                     message: `${threshold.msg} on project "${project.name}" (Escalated to ${ps.responsibility})`,
                     link: `/projects/${projectId}`,
                   });
+                  if (matchedUser.email) {
+                    sendSlaAlertEmail({ ...emailParams, recipientEmail: matchedUser.email, recipientName: [matchedUser.firstName, matchedUser.lastName].filter(Boolean).join(" ") || matchedUser.username || stakeholderName, escalationLevel: stakeholderLevel }).catch(() => {});
+                  }
                 }
               }
             }

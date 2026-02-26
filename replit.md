@@ -37,6 +37,7 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 23. **Subtask SLA Tracking** - Subtask-level SLA status (On Track, At Risk, Breached, Completed) based on working days elapsed
 24. **Escalation Workflow** - SLA notifications escalated to stakeholders based on their configured escalation level
 25. **Project Change Log** - Field-level change tracking on project updates with activity timeline in project details
+26. **Email Notifications** - SendGrid-powered email alerts for SLA breaches, status/RAG changes, task assignments, and escalation notifications with branded HTML templates
 
 ## Access Control Roles
 - **admin** - Full access: manage users, assign roles, delete projects/stakeholders, manage templates
@@ -127,6 +128,7 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `server/routes.ts` - Express route handlers with auth middleware + seed data
 - `server/storage.ts` - Database storage layer (DatabaseStorage)
 - `server/sla-engine.ts` - SLA percentage calculation and auto-alert generation
+- `server/email-service.ts` - SendGrid email notification service (SLA alerts, status changes, task assignments)
 - `server/ai-service.ts` - AI intelligence functions (risk, delay, summary, SLA forecast, budget, chat)
 - `server/replit_integrations/auth/` - Replit Auth module (DO NOT MODIFY)
 - `server/replit_integrations/audio/client.ts` - OpenAI client (Replit AI Integrations)

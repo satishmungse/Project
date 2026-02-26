@@ -6,6 +6,7 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import type { AppRole } from "@shared/schema";
 import { runSlaCheck, updateSubtaskSlaStatuses } from "./sla-engine";
+import { sendStatusChangeEmail, sendTaskAssignmentEmail } from "./email-service";
 import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis, generateMonthlyReport, parseActionFromText } from "./ai-service";
 import { users } from "@shared/models/auth";
 import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments } from "@shared/schema";
@@ -88,18 +89,44 @@ async function notifyAssignee(assigneeName: string, taskName: string, stageId: n
         message: `You have been assigned to sub-task: "${taskName}"`,
         link,
       });
+      if (matchedUser.email && projectId) {
+        const project = await storage.getProject(projectId);
+        const stage = await storage.getStage(stageId);
+        if (project) {
+          sendTaskAssignmentEmail({
+            recipientEmail: matchedUser.email,
+            recipientName: [matchedUser.firstName, matchedUser.lastName].filter(Boolean).join(" ") || matchedUser.username || assigneeName,
+            projectName: project.name,
+            projectId,
+            taskName,
+            stageName: stage?.name || "Unknown Stage",
+          }).catch(() => {});
+        }
+      }
     }
   } catch (err) {
     console.error("Error sending assignment notification:", err);
   }
 }
 
-async function notifyProjectTeam(projectId: number, storageRef: IStorage, message: string, type: string, link: string) {
+async function notifyProjectTeam(projectId: number, storageRef: IStorage, message: string, type: string, link: string, emailContext?: { changeType: "status" | "rag"; oldValue: string; newValue: string }) {
   try {
     const project = await storageRef.getProject(projectId);
     if (!project) return;
     const allUsers = await storageRef.getAllUsersWithRoles();
     const notifiedIds = new Set<string>();
+
+    const sendEmailToUser = (user: any) => {
+      if (emailContext && user.email) {
+        sendStatusChangeEmail({
+          recipientEmail: user.email,
+          recipientName: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "Team Member",
+          projectName: project.name,
+          projectId,
+          ...emailContext,
+        }).catch(() => {});
+      }
+    };
 
     const pmoOwnerName = project.pmoOwner;
     if (pmoOwnerName) {
@@ -110,6 +137,7 @@ async function notifyProjectTeam(projectId: number, storageRef: IStorage, messag
       if (pmoUser) {
         await storageRef.createNotification({ userId: pmoUser.id, type, title: type, message, link });
         notifiedIds.add(pmoUser.id);
+        sendEmailToUser(pmoUser);
       }
     }
 
@@ -124,6 +152,7 @@ async function notifyProjectTeam(projectId: number, storageRef: IStorage, messag
         if (matchedUser && !notifiedIds.has(matchedUser.id)) {
           await storageRef.createNotification({ userId: matchedUser.id, type, title: type, message, link });
           notifiedIds.add(matchedUser.id);
+          sendEmailToUser(matchedUser);
         }
       }
     }
@@ -133,6 +162,7 @@ async function notifyProjectTeam(projectId: number, storageRef: IStorage, messag
       if (!notifiedIds.has(admin.id)) {
         await storageRef.createNotification({ userId: admin.id, type, title: type, message, link });
         notifiedIds.add(admin.id);
+        sendEmailToUser(admin);
       }
     }
   } catch (err) {
@@ -300,11 +330,11 @@ export async function registerRoutes(
       await storage.createActivityLog({ userId, userName, action: "update", entityType: "project", entityId: project.id, details: `Updated project "${project.name}"` });
 
       if (input.status && existingProject && input.status !== existingProject.status) {
-        await notifyProjectTeam(projectId, storage, `Project "${project.name}" status changed to ${input.status}`, "Status Change", `/projects/${projectId}`);
+        await notifyProjectTeam(projectId, storage, `Project "${project.name}" status changed to ${input.status}`, "Status Change", `/projects/${projectId}`, { changeType: "status", oldValue: existingProject.status, newValue: input.status });
       }
       if (input.ragStatus && existingProject && input.ragStatus !== existingProject.ragStatus) {
         if (input.ragStatus === "Red" || input.ragStatus === "Amber") {
-          await notifyProjectTeam(projectId, storage, `Project "${project.name}" RAG status changed to ${input.ragStatus}`, "RAG Alert", `/projects/${projectId}`);
+          await notifyProjectTeam(projectId, storage, `Project "${project.name}" RAG status changed to ${input.ragStatus}`, "RAG Alert", `/projects/${projectId}`, { changeType: "rag", oldValue: existingProject.ragStatus, newValue: input.ragStatus });
         }
       }
 
