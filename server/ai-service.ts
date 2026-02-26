@@ -241,7 +241,7 @@ export async function queryProjects(
   RAG: Red=${stats.redProjects}, Amber=${stats.amberProjects}, Green=${stats.greenProjects}
   Unresolved Alerts: ${stats.unresolvedAlerts}`;
 
-  const prompt = `You are an AI assistant for Al Naboodah's PMO system (InfraTrack). Answer the user's question based on the project data below. Be specific, use real project names, numbers, and dates. Use AED for currency. Keep answers concise and actionable.
+  const prompt = `You are an AI assistant for Al Naboodah's PMO system (Al Naboodah Projects). Answer the user's question based on the project data below. Be specific, use real project names, numbers, and dates. Use AED for currency. Keep answers concise and actionable.
 
 ${statsText}
 
@@ -335,7 +335,7 @@ export async function parseActionFromText(
   const projectList = projects.map(p => `ID:${p.id} Name:"${p.name}" (${p.projectId})`).join("\n");
   const stageList = projects.flatMap(p => (p.stages || []).map(s => `ProjectID:${p.id} StageID:${s.id} StageName:"${s.name}" Status:${s.status}`)).join("\n");
 
-  const prompt = `You are an AI assistant for Al Naboodah's PMO system (InfraTrack). Parse the user's natural language instruction into a structured action.
+  const prompt = `You are an AI assistant for Al Naboodah's PMO system (Al Naboodah Projects). Parse the user's natural language instruction into a structured action.
 
 Available projects:
 ${projectList}

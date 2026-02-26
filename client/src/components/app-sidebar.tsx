@@ -188,8 +188,8 @@ export function AppSidebar() {
               <img src={alNaboodahLogo} alt="Al Naboodah" className="h-7 w-7 object-contain" />
             </div>
             <div className="flex flex-col overflow-hidden group-data-[collapsible=icon]:hidden">
-              <span className="truncate font-bold text-sm tracking-tight text-white leading-tight">InfraTrack</span>
-              <span className="truncate text-[10px] font-medium text-sidebar-foreground/40">work management</span>
+              <span className="truncate font-bold text-sm tracking-tight text-white leading-tight">Al Naboodah</span>
+              <span className="truncate text-[10px] font-medium text-sidebar-foreground/40">Projects</span>
             </div>
           </Link>
           <div className="group-data-[collapsible=icon]:hidden">

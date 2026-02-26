@@ -103,7 +103,7 @@ async function buildPptx(slides: ReportSlide[]) {
   const pptx = new pptxgen();
   pptx.defineLayout({ name: "WIDE", width: 13.33, height: 7.5 });
   pptx.layout = "WIDE";
-  pptx.author = "Al Naboodah InfraTrack PMO";
+  pptx.author = "Al Naboodah Projects PMO";
   pptx.company = "Al Naboodah Group";
   pptx.subject = "Monthly PMO Status Report";
 

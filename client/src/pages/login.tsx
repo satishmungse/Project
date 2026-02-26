@@ -55,7 +55,7 @@ export default function Login() {
                 <img src={alNaboodahLogo} alt="Al Naboodah" className="h-10 w-10 object-contain" />
               </div>
             </div>
-            <h1 className="text-white text-3xl font-bold tracking-tight mb-2 font-display">InfraTrack</h1>
+            <h1 className="text-white text-3xl font-bold tracking-tight mb-2 font-display">Al Naboodah Projects</h1>
             <p className="text-white/40 text-sm">AI-Powered Project & SLA Management</p>
           </div>
 

@@ -1,4 +1,4 @@
-# InfraTrack - AI-Enabled Infrastructure Project Tracking & SLA Management System
+# Al Naboodah Projects - AI-Enabled Infrastructure Project Tracking & SLA Management System
 
 ## Overview
 A comprehensive PMO (Project Management Office) system for Al Naboodah — tracking infrastructure projects from initiation to closure with stakeholder SLAs, delay attribution, financial impacts, contractor penalty ledgers, risk registers, and executive dashboards. Currency: AED.

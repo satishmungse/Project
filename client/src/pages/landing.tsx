@@ -10,7 +10,7 @@ export default function Landing() {
           <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center">
             <Activity className="h-5 w-5 text-primary-foreground" />
           </div>
-          <span className="font-display font-bold text-lg tracking-tight" data-testid="text-brand">InfraTrack</span>
+          <span className="font-display font-bold text-lg tracking-tight" data-testid="text-brand">Al Naboodah Projects</span>
         </div>
         <Button asChild data-testid="button-login-header">
           <a href="/api/login">Sign In</a>
@@ -73,7 +73,7 @@ export default function Landing() {
       </main>
 
       <footer className="border-t border-border/50 py-6 px-6 text-center">
-        <p className="text-sm text-muted-foreground" data-testid="text-footer">InfraTrack PMO System</p>
+        <p className="text-sm text-muted-foreground" data-testid="text-footer">Al Naboodah Projects PMO System</p>
       </footer>
     </div>
   );
