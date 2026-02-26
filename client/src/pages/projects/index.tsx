@@ -410,7 +410,17 @@ export default function ProjectsList() {
   const form = useForm<z.infer<typeof createSchema>>({
     resolver: zodResolver(createSchema),
     defaultValues: {
+      name: "",
+      businessUnit: "",
+      projectType: "",
       priority: "Medium",
+      sponsor: "",
+      pmoOwner: "",
+      location: "",
+      description: "",
+      plannedStartDate: "",
+      plannedEndDate: "",
+      approvedBudget: "",
     }
   });
 
