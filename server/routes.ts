@@ -181,8 +181,33 @@ export async function registerRoutes(
         input.projectId = `PRJ-${year}-${String(nextNum).padStart(3, '0')}`;
       }
       const { userId, userName } = getUserInfo(req);
+      const templateId = req.body.templateId ? Number(req.body.templateId) : null;
       const project = await storage.createProject({ ...input, createdBy: userId } as any);
-      await storage.createActivityLog({ userId, userName, action: "create", entityType: "project", entityId: project.id, details: `Created project "${project.name}"` });
+
+      if (templateId) {
+        try {
+          const allTemplates = await storage.getProjectTemplates();
+          const template = allTemplates.find(t => t.id === templateId);
+          if (template && template.stagesJson) {
+            const templateStages = JSON.parse(template.stagesJson);
+            if (Array.isArray(templateStages)) {
+              for (const stg of templateStages) {
+                await storage.createStage(project.id, {
+                  name: stg.name || "Unnamed Stage",
+                  sequence: stg.sequence || 1,
+                  slaWorkingDays: stg.slaWorkingDays || 10,
+                  ownerId: null,
+                  status: "Pending",
+                } as any);
+              }
+            }
+          }
+        } catch (tplErr) {
+          console.error("Error applying template stages:", tplErr);
+        }
+      }
+
+      await storage.createActivityLog({ userId, userName, action: "create", entityType: "project", entityId: project.id, details: `Created project "${project.name}"${templateId ? " (from template)" : ""}` });
       res.status(201).json(project);
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -718,6 +743,81 @@ export async function registerRoutes(
       res.json({ message: "Attachment deleted" });
     } catch (err) {
       console.error("Error deleting attachment:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/stages/:stageId/attachments", isAuthenticated, async (req: any, res) => {
+    try {
+      const stageId = Number(req.params.stageId);
+      const attachments = await db.select().from(projectAttachments).where(eq(projectAttachments.stageId, stageId)).orderBy(projectAttachments.createdAt);
+      res.json(attachments);
+    } catch (err) {
+      console.error("Error fetching stage attachments:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/stages/:stageId/attachments", isAuthenticated, canEdit, upload.single("file"), async (req: any, res) => {
+    try {
+      const stageId = Number(req.params.stageId);
+      const file = req.file;
+      if (!file) return res.status(400).json({ message: "No file uploaded" });
+      const [stage] = await db.select().from(stages).where(eq(stages.id, stageId));
+      if (!stage) return res.status(404).json({ message: "Stage not found" });
+      const { userId, userName } = getUserInfo(req);
+      const [attachment] = await db.insert(projectAttachments).values({
+        projectId: stage.projectId,
+        stageId,
+        fileName: file.filename,
+        originalName: file.originalname,
+        mimeType: file.mimetype,
+        fileSize: file.size,
+        uploadedBy: userId,
+        uploadedByName: userName,
+      }).returning();
+      await storage.createActivityLog({ userId, userName, action: "upload_file", entityType: "stage", entityId: stageId, details: `Uploaded "${file.originalname}" to stage` });
+      res.status(201).json(attachment);
+    } catch (err) {
+      console.error("Error uploading stage attachment:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/subtasks/:subTaskId/attachments", isAuthenticated, async (req: any, res) => {
+    try {
+      const subTaskId = Number(req.params.subTaskId);
+      const attachments = await db.select().from(projectAttachments).where(eq(projectAttachments.subTaskId, subTaskId)).orderBy(projectAttachments.createdAt);
+      res.json(attachments);
+    } catch (err) {
+      console.error("Error fetching subtask attachments:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/subtasks/:subTaskId/attachments", isAuthenticated, canEdit, upload.single("file"), async (req: any, res) => {
+    try {
+      const subTaskId = Number(req.params.subTaskId);
+      const file = req.file;
+      if (!file) return res.status(400).json({ message: "No file uploaded" });
+      const [task] = await db.select().from(subTasks).where(eq(subTasks.id, subTaskId));
+      if (!task) return res.status(404).json({ message: "Sub-task not found" });
+      const { userId, userName } = getUserInfo(req);
+      const [attachment] = await db.insert(projectAttachments).values({
+        projectId: task.projectId,
+        stageId: task.stageId,
+        subTaskId,
+        fileName: file.filename,
+        originalName: file.originalname,
+        mimeType: file.mimetype,
+        fileSize: file.size,
+        uploadedBy: userId,
+        uploadedByName: userName,
+      }).returning();
+      await storage.createActivityLog({ userId, userName, action: "upload_file", entityType: "subtask", entityId: subTaskId, details: `Uploaded "${file.originalname}" to sub-task` });
+      res.status(201).json(attachment);
+    } catch (err) {
+      console.error("Error uploading subtask attachment:", err);
       res.status(500).json({ message: "Internal server error" });
     }
   });

@@ -56,7 +56,7 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `contractorPenalties` - Penalty ledger: accrued, certified, recovered, waived amounts per contractor
 - `notifications` - In-app notifications with type, read status, link
 - `projectTemplates` - Reusable project templates with stage definitions (JSON)
-- `projectAttachments` - File attachments per project (fileName, originalName, mimeType, fileSize, uploadedBy)
+- `projectAttachments` - File attachments for projects, stages, and subtasks (projectId, stageId?, subTaskId?, fileName, originalName, mimeType, fileSize, uploadedBy)
 
 ## API Routes
 - `/api/auth/user` - Current authenticated user
@@ -86,6 +86,11 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `/api/projects/import` - Bulk import projects from CSV/JSON (POST: { projects: [...] })
 - `/api/activity-logs` - Activity log listing with filters
 - `/api/projects/:projectId/comments` - Comment CRUD
+- `/api/projects/:projectId/attachments` - Project file attachments (GET/POST)
+- `/api/stages/:stageId/attachments` - Stage file attachments (GET/POST)
+- `/api/subtasks/:subTaskId/attachments` - Subtask file attachments (GET/POST)
+- `/api/attachments/:id/download` - Download attachment file
+- `/api/attachments/:id` - Delete attachment (DELETE)
 
 ## AI Features (OpenAI via Replit AI Integrations - gpt-5.2)
 1. **Risk Predictor** - AI analyzes project data (SLA consumption, delays, budget, alerts, risks) and returns risk score (0-100), risk level, factors, and recommendations

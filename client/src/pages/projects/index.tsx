@@ -406,6 +406,7 @@ export default function ProjectsList() {
   const { toast } = useToast();
 
   const { data: templates } = useQuery<ProjectTemplate[]>({ queryKey: ['/api/templates'] });
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
 
   const form = useForm<z.infer<typeof createSchema>>({
     resolver: zodResolver(createSchema),
@@ -425,6 +426,7 @@ export default function ProjectsList() {
   });
 
   const applyTemplate = (templateId: string) => {
+    setSelectedTemplateId(templateId);
     const t = templates?.find(t => t.id === Number(templateId));
     if (t) {
       form.setValue("projectType", t.projectType);
@@ -433,10 +435,15 @@ export default function ProjectsList() {
   };
 
   const onSubmit = (data: z.infer<typeof createSchema>) => {
-    createProject(data as any, {
+    const payload: any = { ...data };
+    if (selectedTemplateId) {
+      payload.templateId = Number(selectedTemplateId);
+    }
+    createProject(payload, {
       onSuccess: () => {
         setOpen(false);
         form.reset();
+        setSelectedTemplateId("");
         toast({ title: "Project created successfully" });
       },
       onError: (err) => {

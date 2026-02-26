@@ -103,6 +103,77 @@ const projectRiskSchema = z.object({
   mitigationPlan: z.string().optional(),
 });
 
+function InlineAttachments({ entityType, entityId, projectId }: { entityType: "stage" | "subtask"; entityId: number; projectId: number }) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const endpoint = entityType === "stage" ? `/api/stages/${entityId}/attachments` : `/api/subtasks/${entityId}/attachments`;
+
+  const { data: attachments = [] } = useQuery<ProjectAttachment[]>({
+    queryKey: [endpoint],
+    enabled: expanded,
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(endpoint, { method: "POST", body: formData, credentials: "include" });
+      if (!res.ok) throw new Error("Upload failed");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [endpoint] });
+      toast({ title: "File uploaded" });
+    },
+    onError: () => toast({ title: "Upload failed", variant: "destructive" }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/attachments/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [endpoint] });
+      toast({ title: "File deleted" });
+    },
+    onError: () => toast({ title: "Failed to delete file", variant: "destructive" }),
+  });
+
+  return (
+    <div className="mt-2">
+      <button
+        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        onClick={() => setExpanded(!expanded)}
+        data-testid={`button-toggle-attachments-${entityType}-${entityId}`}
+      >
+        <Paperclip className="w-3 h-3" />
+        <span>Attachments</span>
+        {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+      </button>
+      {expanded && (
+        <div className="mt-1 pl-4 space-y-1">
+          {attachments.map((att: any) => (
+            <div key={att.id} className="flex items-center gap-2 text-xs" data-testid={`attachment-${entityType}-${att.id}`}>
+              <File className="w-3 h-3 text-muted-foreground" />
+              <a href={`/api/attachments/${att.id}/download`} className="text-primary hover:underline truncate max-w-[200px]">{att.originalName}</a>
+              <span className="text-muted-foreground">{att.fileSize ? `${(att.fileSize / 1024).toFixed(0)} KB` : ""}</span>
+              <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => { if (confirm("Delete?")) deleteMutation.mutate(att.id); }} data-testid={`button-delete-attachment-${att.id}`}>
+                <X className="w-3 h-3 text-destructive" />
+              </Button>
+            </div>
+          ))}
+          <input type="file" ref={fileRef} className="hidden" onChange={(e) => { if (e.target.files?.[0]) uploadMutation.mutate(e.target.files[0]); e.target.value = ""; }} />
+          <Button variant="ghost" size="sm" className="h-6 text-xs gap-1" onClick={() => fileRef.current?.click()} disabled={uploadMutation.isPending} data-testid={`button-upload-${entityType}-${entityId}`}>
+            <Upload className="w-3 h-3" /> {uploadMutation.isPending ? "Uploading..." : "Add File"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const COST_CATEGORIES = [
   "Materials & Equipment",
   "Labor & Manpower",
@@ -644,6 +715,7 @@ export default function ProjectDetails() {
                         </div>
                       )}
 
+                      <InlineAttachments entityType="stage" entityId={stage.id} projectId={id} />
                       <SubTasksSection stageId={stage.id} projectId={id} subTasks={stage.subTasks || []} allStakeholders={allStakeholders || []} />
                     </div>
 
@@ -1275,6 +1347,7 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allSta
                   {task.plannedStartDate && <span>Start: {format(new Date(task.plannedStartDate), 'MMM dd')}</span>}
                   {task.plannedEndDate && <span>End: {format(new Date(task.plannedEndDate), 'MMM dd')}</span>}
                 </div>
+                <InlineAttachments entityType="subtask" entityId={task.id} projectId={projectId} />
               </div>
               <div className="flex gap-1 shrink-0">
                 <Dialog open={editId === task.id} onOpenChange={(open) => setEditId(open ? task.id : null)}>

@@ -225,6 +225,8 @@ export const projectCosts = pgTable("project_costs", {
 export const projectAttachments = pgTable("project_attachments", {
   id: serial("id").primaryKey(),
   projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  stageId: integer("stage_id").references(() => stages.id, { onDelete: "cascade" }),
+  subTaskId: integer("sub_task_id").references(() => subTasks.id, { onDelete: "cascade" }),
   fileName: text("file_name").notNull(),
   originalName: text("original_name").notNull(),
   mimeType: text("mime_type"),
