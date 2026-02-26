@@ -317,6 +317,68 @@ export interface MonthlyReportSlide {
   projectName?: string;
 }
 
+export interface ParsedAction {
+  intent: "add_cost" | "update_project" | "update_stage" | "add_comment" | "add_risk" | "query" | "unknown";
+  projectName?: string;
+  projectId?: number;
+  stageName?: string;
+  stageId?: number;
+  parameters: Record<string, any>;
+  summary: string;
+  confirmationMessage: string;
+}
+
+export async function parseActionFromText(
+  text: string,
+  projects: ProjectWithDetails[]
+): Promise<ParsedAction> {
+  const projectList = projects.map(p => `ID:${p.id} Name:"${p.name}" (${p.projectId})`).join("\n");
+  const stageList = projects.flatMap(p => (p.stages || []).map(s => `ProjectID:${p.id} StageID:${s.id} StageName:"${s.name}" Status:${s.status}`)).join("\n");
+
+  const prompt = `You are an AI assistant for Al Naboodah's PMO system (InfraTrack). Parse the user's natural language instruction into a structured action.
+
+Available projects:
+${projectList}
+
+Available stages:
+${stageList}
+
+User said: "${text}"
+
+Determine the intent and extract parameters. Return a JSON object with:
+- intent: one of "add_cost", "update_project", "update_stage", "add_comment", "add_risk", "query"
+  - "add_cost": adding an expense/invoice/cost entry to a project
+  - "update_project": changing project status, RAG, progress %, description
+  - "update_stage": changing stage status, progress, delay info
+  - "add_comment": adding a note/comment to a project
+  - "add_risk": adding a risk entry to a project
+  - "query": just asking a question (not an action)
+- projectName: matched project name (if applicable)
+- projectId: matched project numeric ID (if applicable)
+- stageName: matched stage name (if applicable)
+- stageId: matched stage numeric ID (if applicable)
+- parameters: object with action-specific fields:
+  For add_cost: { category, description, amount, vendor, invoiceRef }
+  For update_project: { status?, ragStatus?, percentComplete?, description? }
+  For update_stage: { status?, percentComplete?, delayDays?, delayReason?, responsibleParty? }
+  For add_comment: { content }
+  For add_risk: { riskType, description, likelihood, impact, mitigationPlan }
+  For query: { question }
+- summary: human-readable summary of what will be done (1-2 sentences)
+- confirmationMessage: friendly message asking user to confirm (e.g. "I'll add a cost of AED 50,000 for steel materials to Dubai Marina Office Fitout. Shall I proceed?")
+
+Match project/stage names flexibly (partial matches OK). If the user mentions an amount with currency, extract just the number. Use "Other" as default cost category if not specified. Infer reasonable defaults.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    messages: [{ role: "user", content: prompt }],
+    response_format: { type: "json_object" },
+    max_completion_tokens: 1500,
+  });
+
+  return JSON.parse(response.choices[0]?.message?.content || '{"intent":"unknown","parameters":{},"summary":"Could not parse action","confirmationMessage":"Sorry, I couldn\'t understand that request."}');
+}
+
 export async function generateMonthlyReport(
   projects: ProjectWithDetails[],
   stats: DashboardStats
