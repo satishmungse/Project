@@ -5,7 +5,7 @@ import { useStakeholders, useAddProjectStakeholder, useRemoveProjectStakeholder 
 import { useCreateStage, useUpdateStage } from "@/hooks/use-stages";
 import { useCreateFinancialImpact } from "@/hooks/use-financial";
 import { useAuth } from "@/hooks/use-auth";
-import { RagBadge, StatusBadge, SeverityBadge } from "@/components/ui-badges";
+import { RagBadge, StatusBadge, SeverityBadge, PriorityBadge } from "@/components/ui-badges";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send, ShieldAlert, ListChecks, ChevronDown, ChevronRight, Upload, Download, Paperclip, File } from "lucide-react";
@@ -490,7 +490,7 @@ export default function ProjectDetails() {
               <Badge variant="secondary" className="px-3 py-1 text-sm font-bold bg-primary/10 text-primary">{project.projectId}</Badge>
               <RagBadge status={project.ragStatus} />
               <StatusBadge status={project.status} />
-              <Badge variant="outline" className="font-medium">{project.priority}</Badge>
+              <PriorityBadge priority={project.priority} />
             </div>
             <h1 className="text-3xl md:text-4xl font-bold text-foreground tracking-tight">{project.name}</h1>
             <p className="text-muted-foreground max-w-3xl">{project.description || "No description provided."}</p>
