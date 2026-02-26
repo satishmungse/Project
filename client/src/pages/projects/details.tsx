@@ -998,9 +998,9 @@ function EditProjectDialog({ project, open, onOpenChange, onSubmit, isPending }:
                   <Select onValueChange={field.onChange} defaultValue={field.value}>
                     <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
                     <SelectContent>
-                      <SelectItem value="Green">Green - On Track</SelectItem>
-                      <SelectItem value="Amber">Amber - At Risk</SelectItem>
-                      <SelectItem value="Red">Red - Critical</SelectItem>
+                      <SelectItem value="Green">Green</SelectItem>
+                      <SelectItem value="Amber">Amber</SelectItem>
+                      <SelectItem value="Red">Red</SelectItem>
                     </SelectContent>
                   </Select><FormMessage />
                 </FormItem>
