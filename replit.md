@@ -80,7 +80,10 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `/api/templates` - Project templates (CRUD, admin only for create/delete)
 - `/api/projects/:projectId/check-sla` - Run SLA engine check
 - `/api/admin/users` - Admin: list/create users
+- `/api/admin/users/:id` - Admin: edit user details (PUT: firstName, lastName, email)
 - `/api/admin/users/:id/role` - Admin: assign role
+- `/api/admin/users/:id/reset-password` - Admin: reset user password (POST: { newPassword })
+- `/api/projects/import` - Bulk import projects from CSV/JSON (POST: { projects: [...] })
 - `/api/activity-logs` - Activity log listing with filters
 - `/api/projects/:projectId/comments` - Comment CRUD
 

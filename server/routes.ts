@@ -166,6 +166,11 @@ export async function registerRoutes(
       const bodySchema = api.projects.create.input.extend({
         approvedBudget: z.coerce.number(),
         projectId: z.string().optional(),
+        plannedStartDate: z.coerce.date(),
+        plannedEndDate: z.coerce.date(),
+        actualStartDate: z.coerce.date().nullable().optional(),
+        actualEndDate: z.coerce.date().nullable().optional(),
+        targetGoLiveDate: z.coerce.date().nullable().optional(),
       });
       const input = bodySchema.parse(req.body);
       if (!input.projectId) {
@@ -192,6 +197,11 @@ export async function registerRoutes(
     try {
       const bodySchema = api.projects.update.input.extend({
         approvedBudget: z.coerce.number().optional(),
+        plannedStartDate: z.coerce.date().optional(),
+        plannedEndDate: z.coerce.date().optional(),
+        actualStartDate: z.coerce.date().nullable().optional(),
+        actualEndDate: z.coerce.date().nullable().optional(),
+        targetGoLiveDate: z.coerce.date().nullable().optional(),
       });
       const input = bodySchema.parse(req.body);
       const projectId = Number(req.params.id);
@@ -352,6 +362,10 @@ export async function registerRoutes(
         ownerId: z.coerce.number().optional(),
         slaWorkingDays: z.coerce.number(),
         delayDays: z.coerce.number().optional(),
+        plannedStartDate: z.coerce.date().nullable().optional(),
+        plannedEndDate: z.coerce.date().nullable().optional(),
+        actualStartDate: z.coerce.date().nullable().optional(),
+        actualEndDate: z.coerce.date().nullable().optional(),
       });
       const input = bodySchema.parse(req.body);
       const stage = await storage.createStage(Number(req.params.projectId), input);
@@ -372,6 +386,10 @@ export async function registerRoutes(
         ownerId: z.coerce.number().optional(),
         slaWorkingDays: z.coerce.number().optional(),
         delayDays: z.coerce.number().optional(),
+        plannedStartDate: z.coerce.date().nullable().optional(),
+        plannedEndDate: z.coerce.date().nullable().optional(),
+        actualStartDate: z.coerce.date().nullable().optional(),
+        actualEndDate: z.coerce.date().nullable().optional(),
       });
       const input = bodySchema.parse(req.body);
       const stage = await storage.updateStage(Number(req.params.id), input);
