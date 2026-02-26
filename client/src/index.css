@@ -9,68 +9,68 @@
     --font-sans: 'Figtree', sans-serif;
     --font-display: 'Poppins', sans-serif;
 
-    --background: 225 18% 10%;
-    --foreground: 210 30% 92%;
+    --background: 220 20% 97%;
+    --foreground: 224 20% 15%;
     
-    --card: 225 18% 13%;
-    --card-foreground: 210 30% 92%;
-    --card-border: 225 15% 20%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 20% 15%;
+    --card-border: 220 13% 88%;
     
-    --popover: 225 18% 14%;
-    --popover-foreground: 210 30% 92%;
-    --popover-border: 225 15% 20%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 20% 15%;
+    --popover-border: 220 13% 88%;
     
-    --primary: 258 60% 60%;
+    --primary: 258 60% 55%;
     --primary-foreground: 0 0% 100%;
     
-    --secondary: 225 15% 17%;
-    --secondary-foreground: 210 30% 88%;
+    --secondary: 220 14% 94%;
+    --secondary-foreground: 224 20% 25%;
     
-    --muted: 225 15% 17%;
-    --muted-foreground: 215 15% 55%;
+    --muted: 220 14% 94%;
+    --muted-foreground: 220 10% 45%;
     
-    --accent: 258 35% 18%;
-    --accent-foreground: 258 60% 80%;
+    --accent: 258 40% 95%;
+    --accent-foreground: 258 60% 40%;
     
     --destructive: 0 72% 50%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 225 15% 18%;
-    --input: 225 15% 18%;
-    --ring: 258 60% 60%;
+    --border: 220 13% 88%;
+    --input: 220 13% 88%;
+    --ring: 258 60% 55%;
 
     --radius: 0.5rem;
 
-    --sidebar: 225 22% 8%;
-    --sidebar-background: 225 22% 8%;
-    --sidebar-foreground: 220 15% 65%;
+    --sidebar: 225 25% 12%;
+    --sidebar-background: 225 25% 12%;
+    --sidebar-foreground: 220 15% 70%;
     --sidebar-primary: 258 60% 65%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 258 45% 22%;
     --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 225 18% 14%;
+    --sidebar-border: 225 18% 18%;
     --sidebar-ring: 258 60% 60%;
-    --sidebar-muted: 225 18% 12%;
+    --sidebar-muted: 225 18% 15%;
 
-    --status-success: 154 64% 45%;
-    --status-warning: 38 92% 55%;
-    --status-danger: 0 72% 55%;
-    --status-info: 258 60% 65%;
+    --status-success: 154 64% 40%;
+    --status-warning: 38 92% 50%;
+    --status-danger: 0 72% 50%;
+    --status-info: 258 60% 55%;
 
-    --monday-green: 154 64% 45%;
-    --monday-gold: 38 92% 55%;
-    --monday-red: 0 72% 55%;
-    --monday-blue: 210 100% 60%;
-    --monday-purple: 258 60% 60%;
-    --monday-teal: 174 62% 50%;
-    --monday-orange: 24 95% 58%;
-    --monday-pink: 340 82% 58%;
+    --monday-green: 154 64% 40%;
+    --monday-gold: 38 92% 50%;
+    --monday-red: 0 72% 50%;
+    --monday-blue: 210 100% 50%;
+    --monday-purple: 258 60% 55%;
+    --monday-teal: 174 62% 42%;
+    --monday-orange: 24 95% 52%;
+    --monday-pink: 340 82% 52%;
 
-    --chart-1: 258 60% 60%;
-    --chart-2: 174 62% 50%;
-    --chart-3: 38 92% 55%;
-    --chart-4: 340 82% 58%;
-    --chart-5: 210 100% 60%;
+    --chart-1: 258 60% 55%;
+    --chart-2: 174 62% 42%;
+    --chart-3: 38 92% 50%;
+    --chart-4: 340 82% 52%;
+    --chart-5: 210 100% 50%;
   }
 }
 
@@ -90,25 +90,25 @@
 
 @layer utilities {
   .hover-elevate {
-    @apply transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-black/20;
+    @apply transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-black/10;
   }
   .active-elevate-2 {
     @apply active:translate-y-0 active:shadow-sm;
   }
   .glass-panel {
-    @apply bg-card/90 backdrop-blur-xl border border-white/5 shadow-xl;
+    @apply bg-card/95 backdrop-blur-xl border border-border shadow-xl;
   }
   .monday-card {
-    @apply bg-card rounded-lg border border-border/50 shadow-sm transition-all duration-200 hover:shadow-lg hover:border-border/80;
+    @apply bg-card rounded-lg border border-border/60 shadow-sm transition-all duration-200 hover:shadow-lg hover:border-border;
   }
   .monday-section {
-    @apply bg-card rounded-xl border border-border/50 shadow-sm overflow-hidden;
+    @apply bg-card rounded-xl border border-border/60 shadow-sm overflow-hidden;
   }
   .glow-sm {
-    box-shadow: 0 0 15px -3px hsl(258 60% 60% / 0.15);
+    box-shadow: 0 0 15px -3px hsl(258 60% 55% / 0.12);
   }
   .glow-md {
-    box-shadow: 0 0 25px -5px hsl(258 60% 60% / 0.2);
+    box-shadow: 0 0 25px -5px hsl(258 60% 55% / 0.15);
   }
   
   .text-success { color: hsl(var(--status-success)); }

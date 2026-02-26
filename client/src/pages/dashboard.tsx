@@ -22,14 +22,14 @@ interface StakeholderSummary {
 
 function StatsCard({ title, value, subtitle, icon, accentColor = "violet", ...props }: { title: string, value: string | number, subtitle: string, icon: React.ReactNode, accentColor?: string, [key: string]: any }) {
   return (
-    <Card className="rounded-xl border border-white/5 bg-card hover:border-white/10 transition-all duration-200 group" {...props}>
+    <Card className="rounded-xl border border-border bg-card hover:border-border/80 transition-all duration-200 group shadow-sm" {...props}>
       <CardContent className="p-4">
         <div className="flex justify-between items-start">
           <div className="space-y-1">
             <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">{title}</p>
             <p className="text-xl font-display font-bold text-foreground">{value}</p>
           </div>
-          <div className="p-2 rounded-lg bg-white/5 group-hover:bg-white/10 transition-colors">
+          <div className="p-2 rounded-lg bg-muted group-hover:bg-muted/80 transition-colors">
             {icon}
           </div>
         </div>
@@ -41,10 +41,10 @@ function StatsCard({ title, value, subtitle, icon, accentColor = "violet", ...pr
 
 function PriorityBadge({ priority }: { priority: string }) {
   const colors: Record<string, string> = {
-    Critical: "bg-red-500/20 text-red-400 border-red-500/30",
-    High: "bg-orange-500/20 text-orange-400 border-orange-500/30",
-    Medium: "bg-blue-500/20 text-blue-400 border-blue-500/30",
-    Low: "bg-slate-500/20 text-slate-400 border-slate-500/30",
+    Critical: "bg-red-100 text-red-700 border-red-200",
+    High: "bg-orange-100 text-orange-700 border-orange-200",
+    Medium: "bg-blue-100 text-blue-700 border-blue-200",
+    Low: "bg-slate-100 text-slate-600 border-slate-200",
   };
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border ${colors[priority] || colors.Medium}`}>
@@ -55,7 +55,7 @@ function PriorityBadge({ priority }: { priority: string }) {
 
 function ProjectDashboard({ projects, isLoading }: { projects: ProjectWithDetails[]; isLoading: boolean }) {
   if (isLoading) {
-    return <Card className="rounded-xl border-white/5"><CardContent className="p-6"><Skeleton className="h-64 w-full" /></CardContent></Card>;
+    return <Card className="rounded-xl border-border"><CardContent className="p-6"><Skeleton className="h-64 w-full" /></CardContent></Card>;
   }
 
   const sorted = [...projects].sort((a, b) => {
@@ -64,7 +64,7 @@ function ProjectDashboard({ projects, isLoading }: { projects: ProjectWithDetail
   });
 
   return (
-    <Card className="rounded-xl border border-white/5 bg-card">
+    <Card className="rounded-xl border border-border bg-card shadow-sm">
       <CardHeader className="pb-3">
         <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
           <Briefcase className="w-4 h-4 text-violet-400" />
@@ -77,16 +77,16 @@ function ProjectDashboard({ projects, isLoading }: { projects: ProjectWithDetail
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
-                <th className="p-3 border-b border-white/5">Project</th>
-                <th className="p-3 border-b border-white/5">Business Unit</th>
-                <th className="p-3 border-b border-white/5 text-center">RAG</th>
-                <th className="p-3 border-b border-white/5 text-center">Status</th>
-                <th className="p-3 border-b border-white/5 text-center">Priority</th>
-                <th className="p-3 border-b border-white/5 text-center">Stages</th>
-                <th className="p-3 border-b border-white/5 text-right">Budget (AED)</th>
-                <th className="p-3 border-b border-white/5 text-center">Delay</th>
-                <th className="p-3 border-b border-white/5 text-right">End Date</th>
-                <th className="p-3 border-b border-white/5 w-10"></th>
+                <th className="p-3 border-b border-border">Project</th>
+                <th className="p-3 border-b border-border">Business Unit</th>
+                <th className="p-3 border-b border-border text-center">RAG</th>
+                <th className="p-3 border-b border-border text-center">Status</th>
+                <th className="p-3 border-b border-border text-center">Priority</th>
+                <th className="p-3 border-b border-border text-center">Stages</th>
+                <th className="p-3 border-b border-border text-right">Budget (AED)</th>
+                <th className="p-3 border-b border-border text-center">Delay</th>
+                <th className="p-3 border-b border-border text-right">End Date</th>
+                <th className="p-3 border-b border-border w-10"></th>
               </tr>
             </thead>
             <tbody className="text-sm">
@@ -96,11 +96,11 @@ function ProjectDashboard({ projects, isLoading }: { projects: ProjectWithDetail
                 const totalStages = project.stages?.length || 0;
 
                 return (
-                  <tr key={project.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors group" data-testid={`row-dashboard-project-${project.id}`}>
+                  <tr key={project.id} className="border-b border-border hover:bg-muted/50 transition-colors group" data-testid={`row-dashboard-project-${project.id}`}>
                     <td className="p-3">
                       <Link href={`/projects/${project.id}`} className="flex items-center gap-2 group-hover:text-violet-400 transition-colors">
-                        <span className="text-[10px] font-bold text-violet-400 bg-violet-500/10 px-1.5 py-0.5 rounded">{project.projectId}</span>
-                        <span className="font-medium text-foreground group-hover:text-violet-400 truncate max-w-[200px]" data-testid={`text-project-name-${project.id}`}>{project.name}</span>
+                        <span className="text-[10px] font-bold text-violet-600 bg-violet-100 px-1.5 py-0.5 rounded">{project.projectId}</span>
+                        <span className="font-medium text-foreground group-hover:text-violet-600 truncate max-w-[200px]" data-testid={`text-project-name-${project.id}`}>{project.name}</span>
                       </Link>
                     </td>
                     <td className="p-3 text-muted-foreground text-xs">{project.businessUnit}</td>
@@ -113,15 +113,15 @@ function ProjectDashboard({ projects, isLoading }: { projects: ProjectWithDetail
                     <td className="p-3 text-right font-medium text-foreground text-xs">{Number(project.approvedBudget).toLocaleString()}</td>
                     <td className="p-3 text-center">
                       {totalDelay > 0 ? (
-                        <span className="text-xs font-bold text-rose-400">{totalDelay}d</span>
+                        <span className="text-xs font-bold text-rose-600">{totalDelay}d</span>
                       ) : (
-                        <span className="text-emerald-400 font-medium text-xs">On Track</span>
+                        <span className="text-emerald-600 font-medium text-xs">On Track</span>
                       )}
                     </td>
                     <td className="p-3 text-right text-muted-foreground text-xs">{format(new Date(project.plannedEndDate), 'MMM dd, yyyy')}</td>
                     <td className="p-3">
                       <Link href={`/projects/${project.id}`} data-testid={`link-project-detail-${project.id}`}>
-                        <ChevronRight className="w-4 h-4 text-muted-foreground/50 group-hover:text-violet-400 transition-colors" />
+                        <ChevronRight className="w-4 h-4 text-muted-foreground/50 group-hover:text-violet-600 transition-colors" />
                       </Link>
                     </td>
                   </tr>
@@ -145,7 +145,7 @@ function ProjectDashboard({ projects, isLoading }: { projects: ProjectWithDetail
 
 function StakeholderDashboard({ projects, stakeholders, isLoading }: { projects: ProjectWithDetails[]; stakeholders: Stakeholder[]; isLoading: boolean }) {
   if (isLoading) {
-    return <Card className="rounded-xl border-white/5"><CardContent className="p-6"><Skeleton className="h-64 w-full" /></CardContent></Card>;
+    return <Card className="rounded-xl border-border"><CardContent className="p-6"><Skeleton className="h-64 w-full" /></CardContent></Card>;
   }
 
   const stakeholderMap = new Map<number, StakeholderSummary>();
@@ -189,10 +189,10 @@ function StakeholderDashboard({ projects, stakeholders, isLoading }: { projects:
 
   return (
     <div className="space-y-6">
-      <Card className="rounded-xl border border-white/5 bg-card">
+      <Card className="rounded-xl border border-border bg-card shadow-sm">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
-            <Users className="w-4 h-4 text-violet-400" />
+            <Users className="w-4 h-4 text-violet-600" />
             Active Stakeholders
           </CardTitle>
           <CardDescription className="text-xs">{activeStakeholders.length} stakeholders assigned to projects</CardDescription>
@@ -202,21 +202,21 @@ function StakeholderDashboard({ projects, stakeholders, isLoading }: { projects:
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
-                  <th className="p-3 border-b border-white/5">Stakeholder</th>
-                  <th className="p-3 border-b border-white/5">Type</th>
-                  <th className="p-3 border-b border-white/5">Department</th>
-                  <th className="p-3 border-b border-white/5 text-center">Projects</th>
-                  <th className="p-3 border-b border-white/5 text-center">Delayed</th>
-                  <th className="p-3 border-b border-white/5 text-center">SLA Days</th>
-                  <th className="p-3 border-b border-white/5">Assigned Projects</th>
+                  <th className="p-3 border-b border-border">Stakeholder</th>
+                  <th className="p-3 border-b border-border">Type</th>
+                  <th className="p-3 border-b border-border">Department</th>
+                  <th className="p-3 border-b border-border text-center">Projects</th>
+                  <th className="p-3 border-b border-border text-center">Delayed</th>
+                  <th className="p-3 border-b border-border text-center">SLA Days</th>
+                  <th className="p-3 border-b border-border">Assigned Projects</th>
                 </tr>
               </thead>
               <tbody className="text-sm">
                 {activeStakeholders.map((entry) => (
-                  <tr key={entry.stakeholder.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors" data-testid={`row-dashboard-stakeholder-${entry.stakeholder.id}`}>
+                  <tr key={entry.stakeholder.id} className="border-b border-border hover:bg-muted/50 transition-colors" data-testid={`row-dashboard-stakeholder-${entry.stakeholder.id}`}>
                     <td className="p-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-violet-500/15 text-violet-400 flex items-center justify-center font-bold text-xs flex-shrink-0">
+                        <div className="w-8 h-8 rounded-lg bg-violet-100 text-violet-600 flex items-center justify-center font-bold text-xs flex-shrink-0">
                           {entry.stakeholder.name.charAt(0).toUpperCase()}
                         </div>
                         <div>
@@ -226,7 +226,7 @@ function StakeholderDashboard({ projects, stakeholders, isLoading }: { projects:
                       </div>
                     </td>
                     <td className="p-3">
-                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${entry.stakeholder.type === 'Internal' ? 'bg-sky-500/15 text-sky-400' : 'bg-amber-500/15 text-amber-400'}`}>
+                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${entry.stakeholder.type === 'Internal' ? 'bg-sky-100 text-sky-700' : 'bg-amber-100 text-amber-700'}`}>
                         {entry.stakeholder.type}
                       </span>
                     </td>
@@ -234,9 +234,9 @@ function StakeholderDashboard({ projects, stakeholders, isLoading }: { projects:
                     <td className="p-3 text-center font-bold text-foreground">{entry.projectCount}</td>
                     <td className="p-3 text-center">
                       {entry.delayedProjects > 0 ? (
-                        <span className="text-xs font-bold text-rose-400">{entry.delayedProjects}</span>
+                        <span className="text-xs font-bold text-rose-600">{entry.delayedProjects}</span>
                       ) : (
-                        <span className="text-emerald-400 font-medium text-xs">0</span>
+                        <span className="text-emerald-600 font-medium text-xs">0</span>
                       )}
                     </td>
                     <td className="p-3 text-center font-medium text-foreground">{entry.totalSLADays}</td>
@@ -245,9 +245,9 @@ function StakeholderDashboard({ projects, stakeholders, isLoading }: { projects:
                         {entry.projects.map((p) => (
                           <Link key={p.psId} href={`/projects/${p.id}`} data-testid={`link-stakeholder-project-${entry.stakeholder.id}-${p.psId}`}>
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors hover:ring-1 hover:ring-violet-400/50 ${
-                              p.ragStatus === 'Red' ? 'bg-red-500/15 text-red-400' :
-                              p.ragStatus === 'Amber' ? 'bg-amber-500/15 text-amber-400' :
-                              'bg-emerald-500/15 text-emerald-400'
+                              p.ragStatus === 'Red' ? 'bg-red-100 text-red-700' :
+                              p.ragStatus === 'Amber' ? 'bg-amber-100 text-amber-700' :
+                              'bg-emerald-100 text-emerald-700'
                             }`}>
                               {p.projectId} — {p.name}
                             </span>
@@ -272,7 +272,7 @@ function StakeholderDashboard({ projects, stakeholders, isLoading }: { projects:
       </Card>
 
       {inactiveStakeholders.length > 0 && (
-        <Card className="rounded-xl border border-white/5 border-dashed bg-card/50">
+        <Card className="rounded-xl border border-border border-dashed bg-card/50">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold flex items-center gap-2 text-muted-foreground">
               <Building2 className="w-4 h-4" />
@@ -283,8 +283,8 @@ function StakeholderDashboard({ projects, stakeholders, isLoading }: { projects:
           <CardContent>
             <div className="flex flex-wrap gap-2">
               {inactiveStakeholders.map((entry) => (
-                <div key={entry.stakeholder.id} className="flex items-center gap-2 px-3 py-1.5 bg-white/5 rounded-lg text-xs" data-testid={`badge-unassigned-${entry.stakeholder.id}`}>
-                  <div className="w-5 h-5 rounded bg-white/10 text-muted-foreground flex items-center justify-center font-bold text-[10px]">
+                <div key={entry.stakeholder.id} className="flex items-center gap-2 px-3 py-1.5 bg-muted rounded-lg text-xs" data-testid={`badge-unassigned-${entry.stakeholder.id}`}>
+                  <div className="w-5 h-5 rounded bg-muted-foreground/10 text-muted-foreground flex items-center justify-center font-bold text-[10px]">
                     {entry.stakeholder.name.charAt(0).toUpperCase()}
                   </div>
                   <span className="text-foreground/70">{entry.stakeholder.name}</span>
@@ -379,10 +379,10 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card className="rounded-xl border border-white/5 bg-card overflow-visible">
+        <Card className="rounded-xl border border-border bg-card shadow-sm overflow-visible">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
-              <Activity className="w-4 h-4 text-violet-400" />
+              <Activity className="w-4 h-4 text-violet-600" />
               RAG Status Distribution
             </CardTitle>
           </CardHeader>
@@ -404,19 +404,19 @@ export default function Dashboard() {
                   ))}
                 </Pie>
                 <Tooltip 
-                  contentStyle={{ borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)', background: 'hsl(225, 18%, 14%)', color: '#e2e8f0' }}
-                  itemStyle={{ fontWeight: 600, color: '#e2e8f0' }}
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#1e293b' }}
+                  itemStyle={{ fontWeight: 600, color: '#1e293b' }}
                 />
-                <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ color: '#94a3b8' }} />
+                <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ color: '#64748b' }} />
               </PieChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
 
-        <Card className="rounded-xl border border-white/5 bg-card overflow-visible">
+        <Card className="rounded-xl border border-border bg-card shadow-sm overflow-visible">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
-              <Briefcase className="w-4 h-4 text-violet-400" />
+              <Briefcase className="w-4 h-4 text-violet-600" />
               Project Status Overview
             </CardTitle>
           </CardHeader>
@@ -426,8 +426,8 @@ export default function Dashboard() {
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fontWeight: 500, fill: '#64748b' }} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
                 <Tooltip 
-                  cursor={{ fill: 'rgba(255,255,255,0.03)' }}
-                  contentStyle={{ borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)', background: 'hsl(225, 18%, 14%)', color: '#e2e8f0' }}
+                  cursor={{ fill: 'rgba(0,0,0,0.03)' }}
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#1e293b' }}
                 />
                 <Bar dataKey="value" fill="hsl(258, 60%, 60%)" radius={[6, 6, 0, 0]} barSize={40} />
               </BarChart>
@@ -438,10 +438,10 @@ export default function Dashboard() {
 
       {projects && projects.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Card className="rounded-xl border border-white/5 bg-card">
+          <Card className="rounded-xl border border-border bg-card shadow-sm">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
-                <AlertTriangle className="w-4 h-4 text-amber-400" />
+                <AlertTriangle className="w-4 h-4 text-amber-600" />
                 Projects at Risk
               </CardTitle>
             </CardHeader>
@@ -466,7 +466,7 @@ export default function Dashboard() {
                       const totalDelay = (p.stages || []).reduce((s: number, st: any) => s + (st.delayDays || 0), 0);
                       return (
                         <Link key={p.id} href={`/projects/${p.id}`}>
-                          <div className="flex items-center justify-between p-3 bg-white/[0.02] rounded-lg hover:bg-white/[0.05] transition-colors cursor-pointer border border-white/5" data-testid={`risk-project-${p.id}`}>
+                          <div className="flex items-center justify-between p-3 bg-muted/30 rounded-lg hover:bg-muted/60 transition-colors cursor-pointer border border-border" data-testid={`risk-project-${p.id}`}>
                             <div className="flex items-center gap-3 min-w-0">
                               <RagBadge status={p.ragStatus} />
                               <div className="min-w-0">
@@ -475,7 +475,7 @@ export default function Dashboard() {
                               </div>
                             </div>
                             <div className="text-right shrink-0">
-                              <p className="text-sm font-bold text-rose-400">+{totalDelay}d</p>
+                              <p className="text-sm font-bold text-rose-600">+{totalDelay}d</p>
                               <p className="text-[11px] text-muted-foreground">{daysToEnd > 0 ? `${daysToEnd}d left` : `${Math.abs(daysToEnd)}d over`}</p>
                             </div>
                           </div>
@@ -488,10 +488,10 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
-          <Card className="rounded-xl border border-white/5 bg-card">
+          <Card className="rounded-xl border border-border bg-card shadow-sm">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
-                <Users className="w-4 h-4 text-sky-400" />
+                <Users className="w-4 h-4 text-sky-600" />
                 Top Delayed Stakeholders
               </CardTitle>
             </CardHeader>
@@ -515,9 +515,9 @@ export default function Dashboard() {
                 return (
                   <div className="space-y-2">
                     {sorted.map((s, i) => (
-                      <div key={i} className="flex items-center justify-between p-3 bg-white/[0.02] rounded-lg border border-white/5" data-testid={`delayed-stakeholder-${i}`}>
+                      <div key={i} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg border border-border" data-testid={`delayed-stakeholder-${i}`}>
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-violet-500/15 text-violet-400 flex items-center justify-center font-bold text-xs">
+                          <div className="w-8 h-8 rounded-lg bg-violet-100 text-violet-600 flex items-center justify-center font-bold text-xs">
                             {s.name.charAt(0).toUpperCase()}
                           </div>
                           <div>
@@ -525,7 +525,7 @@ export default function Dashboard() {
                             <p className="text-[11px] text-muted-foreground">{s.role} · {s.stageCount} stage(s)</p>
                           </div>
                         </div>
-                        <span className="text-xs font-bold text-rose-400 bg-rose-500/10 px-2 py-1 rounded">{s.totalDelay}d</span>
+                        <span className="text-xs font-bold text-rose-600 bg-rose-100 px-2 py-1 rounded">{s.totalDelay}d</span>
                       </div>
                     ))}
                   </div>
@@ -537,12 +537,12 @@ export default function Dashboard() {
       )}
 
       <Tabs defaultValue="projects" className="w-full">
-        <TabsList className="bg-card border border-white/5 p-1 rounded-lg" data-testid="tabs-dashboard">
-          <TabsTrigger value="projects" className="rounded-md px-5 py-2 text-xs font-medium data-[state=active]:bg-violet-500/15 data-[state=active]:text-violet-400 data-[state=active]:shadow-none transition-all" data-testid="tab-dashboard-projects">
+        <TabsList className="bg-card border border-border p-1 rounded-lg" data-testid="tabs-dashboard">
+          <TabsTrigger value="projects" className="rounded-md px-5 py-2 text-xs font-medium data-[state=active]:bg-violet-100 data-[state=active]:text-violet-700 data-[state=active]:shadow-none transition-all" data-testid="tab-dashboard-projects">
             <Briefcase className="w-3.5 h-3.5 mr-1.5" />
             Project-wise
           </TabsTrigger>
-          <TabsTrigger value="stakeholders" className="rounded-md px-5 py-2 text-xs font-medium data-[state=active]:bg-violet-500/15 data-[state=active]:text-violet-400 data-[state=active]:shadow-none transition-all" data-testid="tab-dashboard-stakeholders">
+          <TabsTrigger value="stakeholders" className="rounded-md px-5 py-2 text-xs font-medium data-[state=active]:bg-violet-100 data-[state=active]:text-violet-700 data-[state=active]:shadow-none transition-all" data-testid="tab-dashboard-stakeholders">
             <Users className="w-3.5 h-3.5 mr-1.5" />
             Stakeholder-wise
           </TabsTrigger>

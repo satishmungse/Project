@@ -1355,8 +1355,8 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allSta
                 <div className="flex gap-4 mt-1 text-xs text-muted-foreground flex-wrap">
                   {task.plannedStartDate && <span>Plan Start: {format(new Date(task.plannedStartDate), 'MMM dd, yyyy')}</span>}
                   {task.plannedEndDate && <span>Plan End: {format(new Date(task.plannedEndDate), 'MMM dd, yyyy')}</span>}
-                  {task.actualStartDate && <span className="text-emerald-400">Actual Start: {format(new Date(task.actualStartDate), 'MMM dd, yyyy')}</span>}
-                  {task.actualEndDate && <span className="text-emerald-400">Actual End: {format(new Date(task.actualEndDate), 'MMM dd, yyyy')}</span>}
+                  {task.actualStartDate && <span className="text-emerald-600">Actual Start: {format(new Date(task.actualStartDate), 'MMM dd, yyyy')}</span>}
+                  {task.actualEndDate && <span className="text-emerald-600">Actual End: {format(new Date(task.actualEndDate), 'MMM dd, yyyy')}</span>}
                 </div>
                 <InlineAttachments entityType="subtask" entityId={task.id} projectId={projectId} />
               </div>
