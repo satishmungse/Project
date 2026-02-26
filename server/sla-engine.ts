@@ -87,7 +87,7 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
           a => a.stageId === stage.id && a.type === threshold.type && !a.isResolved
         );
         if (!existingAlerts || existingAlerts.length === 0) {
-          await storage.createAlert({
+          const createdAlert = await storage.createAlert({
             projectId,
             stageId: stage.id,
             type: threshold.type,
@@ -105,6 +105,7 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
             alertType: threshold.type as "SLA Breach" | "SLA Warning" | "At Risk",
             severity: threshold.severity as "Critical" | "High" | "Medium",
             percentConsumed: result.percentConsumed,
+            alertId: createdAlert.id,
           };
 
           const ownerName = (stage as any).owner?.name;

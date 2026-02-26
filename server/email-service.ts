@@ -1,5 +1,8 @@
-// SendGrid Email Integration for Al Naboodah Projects
 import sgMail from '@sendgrid/mail';
+import { db } from "./db";
+import { systemSettings, emailApprovalTokens } from "@shared/schema";
+import { eq } from "drizzle-orm";
+import crypto from "crypto";
 
 let connectionSettings: any;
 
@@ -47,6 +50,12 @@ export type EmailType =
   | "escalation"
   | "general";
 
+interface EmailAction {
+  label: string;
+  url: string;
+  color?: string;
+}
+
 interface EmailPayload {
   to: string;
   recipientName: string;
@@ -58,6 +67,7 @@ interface EmailPayload {
   severity?: "Critical" | "High" | "Medium" | "Low";
   stageName?: string;
   escalationLevel?: number;
+  actions?: EmailAction[];
 }
 
 function getSeverityColor(severity?: string): string {
@@ -160,6 +170,22 @@ function buildEmailHtml(payload: EmailPayload): string {
                 </tr>
               </table>
 
+              ${payload.actions && payload.actions.length > 0 ? `
+              <table cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
+                <tr>
+                  ${payload.actions.map(a => `
+                  <td style="padding-right:12px;">
+                    <table cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td style="background-color:${a.color || '#7C3AED'};border-radius:6px;padding:12px 24px;">
+                          <a href="${a.url}" style="color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;">${a.label}</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>`).join("")}
+                </tr>
+              </table>` : ""}
+
               ${projectUrl ? `
               <table cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
                 <tr>
@@ -185,19 +211,30 @@ function buildEmailHtml(payload: EmailPayload): string {
 </html>`;
 }
 
-let emailEnabled: boolean | null = null;
+let emailConfigured: boolean | null = null;
 
-async function isEmailEnabled(): Promise<boolean> {
-  if (emailEnabled !== null) return emailEnabled;
+async function isSendGridConfigured(): Promise<boolean> {
+  if (emailConfigured !== null) return emailConfigured;
   try {
     await getCredentials();
-    emailEnabled = true;
+    emailConfigured = true;
     console.log("[Email Service] SendGrid connected successfully");
   } catch {
-    emailEnabled = false;
+    emailConfigured = false;
     console.log("[Email Service] SendGrid not configured — email notifications disabled");
   }
-  return emailEnabled;
+  return emailConfigured;
+}
+
+async function isEmailEnabled(): Promise<boolean> {
+  if (!(await isSendGridConfigured())) return false;
+  try {
+    const [row] = await db.select().from(systemSettings).where(eq(systemSettings.key, "email_notifications_enabled"));
+    if (row && row.value === "false") {
+      return false;
+    }
+  } catch {}
+  return true;
 }
 
 export async function sendNotificationEmail(payload: EmailPayload): Promise<boolean> {
@@ -223,6 +260,21 @@ export async function sendNotificationEmail(payload: EmailPayload): Promise<bool
   }
 }
 
+function getAppUrl(): string {
+  return process.env.REPLIT_DEV_DOMAIN
+    ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+    : process.env.REPL_SLUG
+    ? `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`
+    : "";
+}
+
+export async function createApprovalToken(actionType: string, entityType: string, entityId: number, payload?: string): Promise<string> {
+  const token = crypto.randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  await db.insert(emailApprovalTokens).values({ token, actionType, entityType, entityId, payload, expiresAt });
+  return token;
+}
+
 export async function sendSlaAlertEmail(params: {
   recipientEmail: string;
   recipientName: string;
@@ -233,12 +285,24 @@ export async function sendSlaAlertEmail(params: {
   severity: "Critical" | "High" | "Medium";
   percentConsumed: number;
   escalationLevel?: number;
+  alertId?: number;
 }): Promise<boolean> {
   const typeMap: Record<string, EmailType> = {
     "SLA Breach": "sla_breach",
     "SLA Warning": "sla_warning",
     "At Risk": "sla_at_risk",
   };
+
+  const appUrl = getAppUrl();
+  const actions: EmailAction[] = [];
+  if (appUrl && params.alertId) {
+    try {
+      const ackToken = await createApprovalToken("acknowledge_alert", "alert", params.alertId);
+      actions.push({ label: "✓ Acknowledge Alert", url: `${appUrl}/api/email-action/${ackToken}`, color: "#16A34A" });
+      const resolveToken = await createApprovalToken("resolve_alert", "alert", params.alertId);
+      actions.push({ label: "✓ Resolve Alert", url: `${appUrl}/api/email-action/${resolveToken}`, color: "#2563EB" });
+    } catch {}
+  }
 
   return sendNotificationEmail({
     to: params.recipientEmail,
@@ -250,6 +314,7 @@ export async function sendSlaAlertEmail(params: {
     stageName: params.stageName,
     severity: params.severity,
     escalationLevel: params.escalationLevel,
+    actions,
     details: `Stage "<strong>${params.stageName}</strong>" on project "<strong>${params.projectName}</strong>" has consumed <strong>${params.percentConsumed}%</strong> of its SLA working days. ${
       params.alertType === "SLA Breach"
         ? "Immediate action is required to address this breach."
@@ -293,18 +358,25 @@ export async function sendTaskAssignmentEmail(params: {
   projectId: number;
   taskName: string;
   stageName: string;
+  taskId?: number;
   externalToken?: string;
 }): Promise<boolean> {
-  const appUrl = process.env.REPLIT_DEV_DOMAIN
-    ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-    : process.env.REPL_SLUG
-    ? `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`
-    : "";
+  const appUrl = getAppUrl();
 
   let extraDetails = "";
   if (params.externalToken && appUrl) {
     const taskUrl = `${appUrl}/external/task/${params.externalToken}`;
     extraDetails = `<br/><br/>You can view and update the status of this task using the link below — no login required:<br/><a href="${taskUrl}" style="color:#7C3AED;font-weight:600;">Update Task Status →</a>`;
+  }
+
+  const actions: EmailAction[] = [];
+  if (appUrl && params.taskId) {
+    try {
+      const startToken = await createApprovalToken("start_task", "subtask", params.taskId);
+      actions.push({ label: "▶ Start Task", url: `${appUrl}/api/email-action/${startToken}`, color: "#2563EB" });
+      const completeToken = await createApprovalToken("complete_task", "subtask", params.taskId);
+      actions.push({ label: "✓ Complete Task", url: `${appUrl}/api/email-action/${completeToken}`, color: "#16A34A" });
+    } catch {}
   }
 
   return sendNotificationEmail({
@@ -315,6 +387,7 @@ export async function sendTaskAssignmentEmail(params: {
     projectName: params.projectName,
     projectId: params.projectId,
     stageName: params.stageName,
+    actions,
     details: `You have been assigned a new task "<strong>${params.taskName}</strong>" in stage "<strong>${params.stageName}</strong>" on project "<strong>${params.projectName}</strong>". Please review and begin work on this task.${extraDetails}`,
   });
 }

@@ -14,6 +14,8 @@ import {
   contractorPenalties,
   notifications,
   projectTemplates,
+  systemSettings,
+  emailApprovalTokens,
   type Project,
   type CreateProjectRequest,
   type UpdateProjectRequest,
@@ -119,6 +121,10 @@ export interface IStorage {
   getProjectTemplates(): Promise<ProjectTemplate[]>;
   createProjectTemplate(data: InsertProjectTemplate): Promise<ProjectTemplate>;
   deleteProjectTemplate(id: number): Promise<void>;
+
+  getSystemSetting(key: string): Promise<string | null>;
+  setSystemSetting(key: string, value: string, updatedBy?: string): Promise<void>;
+  getAllSystemSettings(): Promise<Record<string, string>>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -621,6 +627,28 @@ export class DatabaseStorage implements IStorage {
 
   async deleteProjectTemplate(id: number): Promise<void> {
     await db.delete(projectTemplates).where(eq(projectTemplates.id, id));
+  }
+
+  async getSystemSetting(key: string): Promise<string | null> {
+    const [row] = await db.select().from(systemSettings).where(eq(systemSettings.key, key));
+    return row?.value ?? null;
+  }
+
+  async setSystemSetting(key: string, value: string, updatedBy?: string): Promise<void> {
+    await db
+      .insert(systemSettings)
+      .values({ key, value, updatedAt: new Date(), updatedBy })
+      .onConflictDoUpdate({
+        target: systemSettings.key,
+        set: { value, updatedAt: new Date(), updatedBy },
+      });
+  }
+
+  async getAllSystemSettings(): Promise<Record<string, string>> {
+    const rows = await db.select().from(systemSettings);
+    const result: Record<string, string> = {};
+    for (const row of rows) result[row.key] = row.value;
+    return result;
   }
 }
 

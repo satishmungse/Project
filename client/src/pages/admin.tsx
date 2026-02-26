@@ -14,7 +14,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Textarea } from "@/components/ui/textarea";
-import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X, FileText, Plus, Trash2, Database, AlertTriangle, Pencil, KeyRound } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X, FileText, Plus, Trash2, Database, AlertTriangle, Pencil, KeyRound, Settings, Bell, BellOff } from "lucide-react";
 import { format } from "date-fns";
 import type { UserWithRole, AppRole, ActivityLog, ProjectTemplate } from "@shared/schema";
 
@@ -71,6 +72,10 @@ export default function Admin() {
             <Database className="w-4 h-4 mr-2" />
             Data Management
           </TabsTrigger>
+          <TabsTrigger value="settings" data-testid="tab-settings">
+            <Settings className="w-4 h-4 mr-2" />
+            Settings
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
@@ -87,6 +92,9 @@ export default function Admin() {
         </TabsContent>
         <TabsContent value="data" className="mt-6">
           <DataManagement />
+        </TabsContent>
+        <TabsContent value="settings" className="mt-6">
+          <SystemSettings />
         </TabsContent>
       </Tabs>
     </div>
@@ -1333,5 +1341,140 @@ function DataManagement() {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function SystemSettings() {
+  const { toast } = useToast();
+
+  const { data: settings, isLoading } = useQuery<Record<string, string>>({
+    queryKey: ["/api/settings"],
+  });
+
+  const updateSetting = useMutation({
+    mutationFn: ({ key, value }: { key: string; value: string }) =>
+      apiRequest("PUT", `/api/settings/${key}`, { value }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/settings"] });
+      toast({ title: "Setting updated", description: "The setting has been saved." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update setting.", variant: "destructive" });
+    },
+  });
+
+  const emailEnabled = settings?.email_notifications_enabled !== "false";
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Mail className="w-5 h-5" />
+            Email Notifications
+          </CardTitle>
+          <CardDescription>
+            Control email notifications sent by the system. When disabled, no emails will be sent for SLA alerts, task assignments, or status changes.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="flex items-center justify-between p-4 rounded-lg border bg-card" data-testid="setting-email-notifications">
+            <div className="flex items-center gap-3">
+              {emailEnabled ? (
+                <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
+                  <Bell className="w-5 h-5 text-emerald-600" />
+                </div>
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
+                  <BellOff className="w-5 h-5 text-red-600" />
+                </div>
+              )}
+              <div>
+                <p className="font-medium text-foreground">Email Notifications</p>
+                <p className="text-sm text-muted-foreground">
+                  {emailEnabled ? "Emails are currently being sent for all system events" : "All email notifications are currently paused"}
+                </p>
+              </div>
+            </div>
+            <Switch
+              checked={emailEnabled}
+              onCheckedChange={(checked) => {
+                updateSetting.mutate({
+                  key: "email_notifications_enabled",
+                  value: checked ? "true" : "false",
+                });
+              }}
+              disabled={updateSetting.isPending}
+              data-testid="switch-email-notifications"
+            />
+          </div>
+
+          <div className="rounded-lg border bg-muted/30 p-4">
+            <h4 className="text-sm font-semibold mb-3 text-foreground">Email Types Controlled</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[
+                { icon: "🚨", label: "SLA Breach Alerts", desc: "Critical SLA violation notifications" },
+                { icon: "⚠️", label: "SLA Warning Alerts", desc: "Early warning for at-risk stages" },
+                { icon: "📋", label: "Task Assignment", desc: "Notifications when tasks are assigned" },
+                { icon: "🔄", label: "Status Changes", desc: "Project status and RAG changes" },
+                { icon: "📢", label: "Escalation Emails", desc: "Stakeholder escalation notifications" },
+                { icon: "🔗", label: "External Task Links", desc: "Secure links for external assignees" },
+              ].map((item) => (
+                <div key={item.label} className="flex items-start gap-2 text-sm">
+                  <span className="text-base mt-0.5">{item.icon}</span>
+                  <div>
+                    <p className="font-medium text-foreground">{item.label}</p>
+                    <p className="text-xs text-muted-foreground">{item.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Check className="w-5 h-5" />
+            Email Approval Actions
+          </CardTitle>
+          <CardDescription>
+            When email notifications are enabled, action buttons are included in notification emails allowing recipients to take action directly from email.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="rounded-lg border bg-muted/30 p-4">
+            <h4 className="text-sm font-semibold mb-3 text-foreground">Available Email Actions</h4>
+            <div className="space-y-3">
+              {[
+                { action: "Acknowledge Alert", desc: "Recipients can acknowledge SLA alerts directly from the email", color: "bg-emerald-100 text-emerald-700" },
+                { action: "Resolve Alert", desc: "Mark SLA alerts as resolved with a single click in the email", color: "bg-blue-100 text-blue-700" },
+                { action: "Start Task", desc: "Mark assigned tasks as In Progress from the notification email", color: "bg-violet-100 text-violet-700" },
+                { action: "Complete Task", desc: "Mark tasks as Completed directly from the email notification", color: "bg-emerald-100 text-emerald-700" },
+              ].map((item) => (
+                <div key={item.action} className="flex items-center gap-3 p-3 rounded-md border bg-background">
+                  <Badge className={`${item.color} border-0 text-xs`} data-testid={`badge-action-${item.action.toLowerCase().replace(/\s/g, '-')}`}>
+                    {item.action}
+                  </Badge>
+                  <p className="text-sm text-muted-foreground">{item.desc}</p>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground mt-4">
+              Action links expire after 7 days and can only be used once. Each action is logged in the system activity trail.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

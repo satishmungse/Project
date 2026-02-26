@@ -6,10 +6,10 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import type { AppRole } from "@shared/schema";
 import { runSlaCheck, updateSubtaskSlaStatuses } from "./sla-engine";
-import { sendStatusChangeEmail, sendTaskAssignmentEmail } from "./email-service";
+import { sendStatusChangeEmail, sendTaskAssignmentEmail, createApprovalToken } from "./email-service";
 import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis, generateMonthlyReport, parseActionFromText } from "./ai-service";
 import { users } from "@shared/models/auth";
-import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments } from "@shared/schema";
+import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments, systemSettings, emailApprovalTokens } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -32,6 +32,44 @@ function getUserInfo(req: any): { userId: string; userName: string } {
   const userId = req.user?.id || "unknown";
   const userName = req.user?.username || "Unknown";
   return { userId, userName };
+}
+
+function buildActionResultPage(title: string, message: string, status: "success" | "error" | "info"): string {
+  const color = status === "success" ? "#16A34A" : status === "error" ? "#DC2626" : "#2563EB";
+  const icon = status === "success" ? "✓" : status === "error" ? "✗" : "ℹ";
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} - Al Naboodah PMO</title>
+<style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f4f4f7;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+.card{background:#fff;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.08);max-width:480px;width:100%;text-align:center;overflow:hidden}
+.header{background:#1a1a2e;padding:20px}.header h1{color:#fff;font-size:16px;font-weight:600}.header p{color:#a0a0b8;font-size:11px;margin-top:4px}
+.icon{width:64px;height:64px;border-radius:50%;background:${color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;margin:24px auto 16px;font-weight:bold}
+.body{padding:24px 32px 32px}.body h2{font-size:20px;color:#111;margin-bottom:8px}.body p{font-size:14px;color:#6b7280;line-height:1.6}
+</style></head><body><div class="card">
+<div class="header"><h1>Al Naboodah Projects</h1><p>Project Management Office</p></div>
+<div class="body"><div class="icon">${icon}</div><h2>${title}</h2><p>${message}</p></div>
+</div></body></html>`;
+}
+
+function buildConfirmationPage(title: string, description: string, buttonLabel: string, buttonColor: string, token: string): string {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} - Al Naboodah PMO</title>
+<style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f4f4f7;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+.card{background:#fff;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.08);max-width:480px;width:100%;text-align:center;overflow:hidden}
+.header{background:#1a1a2e;padding:20px}.header h1{color:#fff;font-size:16px;font-weight:600}.header p{color:#a0a0b8;font-size:11px;margin-top:4px}
+.body{padding:32px}.body h2{font-size:20px;color:#111;margin-bottom:12px}.body p{font-size:14px;color:#6b7280;line-height:1.6;margin-bottom:24px}
+.btn{display:inline-block;background:${buttonColor};color:#fff;border:none;border-radius:8px;padding:14px 32px;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none;transition:opacity .2s}
+.btn:hover{opacity:.9}.btn:disabled{opacity:.5;cursor:not-allowed}.cancel{display:block;margin-top:12px;color:#9ca3af;font-size:13px;text-decoration:none}
+</style></head><body><div class="card">
+<div class="header"><h1>Al Naboodah Projects</h1><p>Project Management Office</p></div>
+<div class="body">
+<h2>${title}</h2><p>${description}</p>
+<form method="POST" action="/api/email-action/${token}" id="actionForm">
+<button type="submit" class="btn" id="confirmBtn">${buttonLabel}</button>
+</form>
+<a href="javascript:window.close()" class="cancel">Cancel</a>
+</div></div>
+<script>document.getElementById('actionForm').addEventListener('submit',function(){document.getElementById('confirmBtn').disabled=true;document.getElementById('confirmBtn').textContent='Processing...';})</script>
+</body></html>`;
 }
 
 async function runSlaCheckAllProjects(): Promise<{ checkedProjects: number; alertsCreated: number }> {
@@ -73,7 +111,7 @@ function isRole(...allowedRoles: AppRole[]): RequestHandler {
 const isAdmin = isRole("admin");
 const canEdit = isRole("admin", "pmo_manager", "project_manager");
 
-async function notifyAssignee(assigneeName: string, taskName: string, stageId: number, projectId?: number) {
+async function notifyAssignee(assigneeName: string, taskName: string, stageId: number, projectId?: number, taskId?: number) {
   try {
     const allUsers = await db.select().from(users);
     const matchedUser = allUsers.find(u => {
@@ -100,6 +138,7 @@ async function notifyAssignee(assigneeName: string, taskName: string, stageId: n
             projectName: project.name,
             projectId,
             taskName,
+            taskId,
             stageName: stage?.name || "Unknown Stage",
           }).catch(() => {});
         }
@@ -244,6 +283,133 @@ export async function registerRoutes(
     } catch (err) {
       console.error("Error updating external task:", err);
       res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  const ACTION_LABELS: Record<string, { title: string; description: string; buttonLabel: string; buttonColor: string }> = {
+    acknowledge_alert: { title: "Acknowledge Alert", description: "Click confirm to acknowledge this SLA alert. The team will be notified.", buttonLabel: "Confirm Acknowledgement", buttonColor: "#16A34A" },
+    resolve_alert: { title: "Resolve Alert", description: "Click confirm to mark this alert as resolved.", buttonLabel: "Confirm Resolution", buttonColor: "#2563EB" },
+    start_task: { title: "Start Task", description: "Click confirm to mark this task as In Progress. The start date will be recorded.", buttonLabel: "Confirm Start", buttonColor: "#2563EB" },
+    complete_task: { title: "Complete Task", description: "Click confirm to mark this task as Completed.", buttonLabel: "Confirm Completion", buttonColor: "#16A34A" },
+    approve_status: { title: "Approve Status Change", description: "Click confirm to approve this status change.", buttonLabel: "Confirm Approval", buttonColor: "#7C3AED" },
+  };
+
+  app.get("/api/email-action/:token", async (req, res) => {
+    try {
+      const token = req.params.token;
+      const [record] = await db.select().from(emailApprovalTokens).where(eq(emailApprovalTokens.token, token));
+      if (!record) return res.status(404).send(buildActionResultPage("Token Not Found", "This action link is invalid or has already been used.", "error"));
+      if (record.used) return res.send(buildActionResultPage("Already Processed", "This action has already been completed.", "info"));
+      if (new Date() > record.expiresAt) return res.send(buildActionResultPage("Link Expired", "This action link has expired. Please use the PMO system directly.", "error"));
+
+      const labels = ACTION_LABELS[record.actionType] || { title: "Confirm Action", description: "Click confirm to proceed.", buttonLabel: "Confirm", buttonColor: "#7C3AED" };
+      res.send(buildConfirmationPage(labels.title, labels.description, labels.buttonLabel, labels.buttonColor, token));
+    } catch (err) {
+      console.error("Error loading email action:", err);
+      res.status(500).send(buildActionResultPage("Error", "An error occurred. Please try again or use the PMO system directly.", "error"));
+    }
+  });
+
+  app.post("/api/email-action/:token", async (req, res) => {
+    try {
+      const token = req.params.token;
+      const [record] = await db.select().from(emailApprovalTokens).where(eq(emailApprovalTokens.token, token));
+      if (!record) return res.status(404).send(buildActionResultPage("Token Not Found", "This action link is invalid or has already been used.", "error"));
+      if (record.used) return res.send(buildActionResultPage("Already Processed", "This action has already been completed.", "info"));
+      if (new Date() > record.expiresAt) return res.send(buildActionResultPage("Link Expired", "This action link has expired. Please use the PMO system directly.", "error"));
+
+      await db.update(emailApprovalTokens).set({ used: true }).where(eq(emailApprovalTokens.id, record.id));
+
+      let resultTitle = "Action Completed";
+      let resultMessage = "";
+      let logDetails = "";
+
+      switch (record.actionType) {
+        case "acknowledge_alert": {
+          const [alert] = await db.select().from(alerts).where(eq(alerts.id, record.entityId));
+          if (!alert) { resultTitle = "Alert Not Found"; resultMessage = "The alert no longer exists."; break; }
+          resultTitle = "Alert Acknowledged";
+          resultMessage = `Alert "${alert.message}" has been acknowledged.`;
+          logDetails = `Alert #${record.entityId} acknowledged via email: "${alert.message}"`;
+          break;
+        }
+        case "resolve_alert": {
+          const [alert] = await db.select().from(alerts).where(eq(alerts.id, record.entityId));
+          if (!alert) { resultTitle = "Alert Not Found"; resultMessage = "The alert no longer exists."; break; }
+          if (alert.isResolved) { resultTitle = "Already Resolved"; resultMessage = "This alert was already resolved."; break; }
+          await db.update(alerts).set({ isResolved: true, resolvedAt: new Date() }).where(eq(alerts.id, record.entityId));
+          resultTitle = "Alert Resolved";
+          resultMessage = `Alert "${alert.message}" has been marked as resolved.`;
+          logDetails = `Alert #${record.entityId} resolved via email: "${alert.message}"`;
+          break;
+        }
+        case "start_task": {
+          const [task] = await db.select().from(subTasks).where(eq(subTasks.id, record.entityId));
+          if (!task) { resultTitle = "Task Not Found"; resultMessage = "The task no longer exists."; break; }
+          if (task.status === "In Progress" || task.status === "Completed") { resultTitle = "Already Started"; resultMessage = `Task "${task.name}" is already ${task.status}.`; break; }
+          await db.update(subTasks).set({ status: "In Progress", actualStartDate: new Date(), updatedAt: new Date() }).where(eq(subTasks.id, record.entityId));
+          resultTitle = "Task Started";
+          resultMessage = `Task "${task.name}" has been marked as In Progress.`;
+          logDetails = `Sub-task "${task.name}" started via email action`;
+          break;
+        }
+        case "complete_task": {
+          const [task] = await db.select().from(subTasks).where(eq(subTasks.id, record.entityId));
+          if (!task) { resultTitle = "Task Not Found"; resultMessage = "The task no longer exists."; break; }
+          if (task.status === "Completed") { resultTitle = "Already Completed"; resultMessage = `Task "${task.name}" is already completed.`; break; }
+          await db.update(subTasks).set({ status: "Completed", percentComplete: 100, actualEndDate: new Date(), updatedAt: new Date() }).where(eq(subTasks.id, record.entityId));
+          resultTitle = "Task Completed";
+          resultMessage = `Task "${task.name}" has been marked as Completed.`;
+          logDetails = `Sub-task "${task.name}" completed via email action`;
+          break;
+        }
+        case "approve_status": {
+          const payload = record.payload ? JSON.parse(record.payload) : {};
+          if (payload.newStatus) {
+            const [project] = await db.select().from(projects).where(eq(projects.id, record.entityId));
+            if (!project) { resultTitle = "Project Not Found"; resultMessage = "The project no longer exists."; break; }
+            await db.update(projects).set({ status: payload.newStatus, updatedAt: new Date() }).where(eq(projects.id, record.entityId));
+            resultTitle = "Status Approved";
+            resultMessage = `Project "${project.name}" status updated to "${payload.newStatus}".`;
+            logDetails = `Project "${project.name}" status changed to "${payload.newStatus}" via email approval`;
+          }
+          break;
+        }
+        default:
+          resultMessage = "The action has been processed.";
+      }
+
+      if (logDetails) {
+        await storage.createActivityLog({ userId: "email-action", userName: "Email Action", action: "email_approval", entityType: record.entityType, entityId: record.entityId, details: logDetails });
+      }
+
+      res.send(buildActionResultPage(resultTitle, resultMessage, "success"));
+    } catch (err) {
+      console.error("Error processing email action:", err);
+      res.status(500).send(buildActionResultPage("Error", "An error occurred processing this action. Please try again or use the PMO system directly.", "error"));
+    }
+  });
+
+  app.get("/api/settings", isAuthenticated, isRole("admin"), async (req, res) => {
+    try {
+      const settings = await storage.getAllSystemSettings();
+      res.json(settings);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to fetch settings" });
+    }
+  });
+
+  app.put("/api/settings/:key", isAuthenticated, isRole("admin"), async (req: any, res) => {
+    try {
+      const { key } = req.params;
+      const { value } = req.body;
+      if (typeof value !== "string") return res.status(400).json({ message: "Value must be a string" });
+      const { userId } = getUserInfo(req);
+      await storage.setSystemSetting(key, value, userId);
+      await storage.createActivityLog({ userId, userName: req.user?.username, action: "update", entityType: "setting", details: `Setting "${key}" changed to "${value}"` });
+      res.json({ key, value });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update setting" });
     }
   });
 
@@ -1150,7 +1316,7 @@ export async function registerRoutes(
       }
       const subTask = await storage.createSubTask({ ...body, stageId, projectId: stage.projectId });
       if (subTask.assignee) {
-        await notifyAssignee(subTask.assignee, subTask.name, stageId, stage.projectId);
+        await notifyAssignee(subTask.assignee, subTask.name, stageId, stage.projectId, subTask.id);
       }
       if (subTask.assigneeEmail && subTask.externalToken) {
         const project = await storage.getProject(stage.projectId);
@@ -1160,6 +1326,7 @@ export async function registerRoutes(
           projectName: project?.name || "Project",
           projectId: stage.projectId,
           taskName: subTask.name,
+          taskId: subTask.id,
           stageName: stage.name,
           externalToken: subTask.externalToken,
         }).catch(() => {});
@@ -1205,7 +1372,7 @@ export async function registerRoutes(
       const subTask = await storage.updateSubTask(Number(req.params.id), body);
       if (subTask.assignee && subTask.assignee !== existing?.assignee) {
         const stage = existing?.stageId ? await storage.getStage(existing.stageId) : null;
-        await notifyAssignee(subTask.assignee, subTask.name, existing?.stageId || 0, stage?.projectId);
+        await notifyAssignee(subTask.assignee, subTask.name, existing?.stageId || 0, stage?.projectId, subTask.id);
       }
       if (subTask.assigneeEmail && subTask.externalToken && subTask.assigneeEmail !== existing?.assigneeEmail) {
         const stage = existing?.stageId ? await storage.getStage(existing.stageId) : null;
@@ -1216,6 +1383,7 @@ export async function registerRoutes(
           projectName: project?.name || "Project",
           projectId: stage?.projectId || 0,
           taskName: subTask.name,
+          taskId: subTask.id,
           stageName: stage?.name || "Stage",
           externalToken: subTask.externalToken,
         }).catch(() => {});

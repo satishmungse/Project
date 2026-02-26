@@ -238,6 +238,25 @@ export const projectAttachments = pgTable("project_attachments", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const systemSettings = pgTable("system_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  updatedBy: varchar("updated_by"),
+});
+
+export const emailApprovalTokens = pgTable("email_approval_tokens", {
+  id: serial("id").primaryKey(),
+  token: text("token").notNull().unique(),
+  actionType: text("action_type").notNull(),
+  entityType: text("entity_type").notNull(),
+  entityId: integer("entity_id").notNull(),
+  payload: text("payload"),
+  used: boolean("used").default(false),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const projectsRelations = relations(projects, ({ many }) => ({
   stakeholders: many(projectStakeholders),
   stages: many(stages),
@@ -364,6 +383,9 @@ export type ProjectAttachment = typeof projectAttachments.$inferSelect;
 
 export type UserRole = typeof userRoles.$inferSelect;
 export type ActivityLog = typeof activityLogs.$inferSelect;
+
+export type SystemSetting = typeof systemSettings.$inferSelect;
+export type EmailApprovalToken = typeof emailApprovalTokens.$inferSelect;
 
 export interface StageWithDetails extends Stage {
   owner?: Stakeholder;
