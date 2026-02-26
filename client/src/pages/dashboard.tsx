@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertTriangle, Briefcase, Activity, DollarSign, Clock, Users, ChevronRight, Building2 } from "lucide-react";
+import { AlertTriangle, Briefcase, Activity, Wallet, Clock, Users, ChevronRight, Building2, Banknote } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { Link } from "wouter";
 import { format } from "date-fns";
@@ -352,9 +352,9 @@ export default function Dashboard() {
         />
         <StatsCard 
           title="Impact" 
-          value={`${(Number(stats?.totalFinancialImpact || 0) / 1000).toFixed(0)}K`} 
-          subtitle="AED delay costs"
-          icon={<DollarSign className="w-4 h-4 text-rose-400" />} 
+          value={`AED ${(Number(stats?.totalFinancialImpact || 0) / 1000).toFixed(0)}K`} 
+          subtitle="Delay costs"
+          icon={<Wallet className="w-4 h-4 text-rose-400" />} 
         />
         <StatsCard 
           title="Alerts" 
@@ -364,16 +364,16 @@ export default function Dashboard() {
         />
         <StatsCard 
           title="Penalties" 
-          value={`${(Number(stats?.totalPenaltiesAccrued || 0) / 1000).toFixed(0)}K`} 
-          subtitle="AED accrued"
-          icon={<DollarSign className="w-4 h-4 text-red-400" />} 
+          value={`AED ${(Number(stats?.totalPenaltiesAccrued || 0) / 1000).toFixed(0)}K`} 
+          subtitle="Accrued"
+          icon={<Banknote className="w-4 h-4 text-red-400" />} 
           data-testid="stat-penalties-accrued"
         />
         <StatsCard 
           title="Recovered" 
-          value={`${(Number(stats?.totalPenaltiesRecovered || 0) / 1000).toFixed(0)}K`} 
-          subtitle="AED from penalties"
-          icon={<DollarSign className="w-4 h-4 text-emerald-400" />} 
+          value={`AED ${(Number(stats?.totalPenaltiesRecovered || 0) / 1000).toFixed(0)}K`} 
+          subtitle="From penalties"
+          icon={<Banknote className="w-4 h-4 text-emerald-400" />} 
           data-testid="stat-penalties-recovered"
         />
       </div>
