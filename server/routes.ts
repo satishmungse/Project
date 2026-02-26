@@ -6,7 +6,7 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import type { AppRole } from "@shared/schema";
 import { runSlaCheck } from "./sla-engine";
-import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis, generateMonthlyReport } from "./ai-service";
+import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis, generateMonthlyReport, parseActionFromText } from "./ai-service";
 import { users } from "@shared/models/auth";
 import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments } from "@shared/schema";
 import { db } from "./db";
@@ -1132,6 +1132,164 @@ export async function registerRoutes(
     } catch (err) {
       console.error("AI budget analysis error:", err);
       res.status(500).json({ message: "Failed to generate budget analysis" });
+    }
+  });
+
+  app.post("/api/ai/parse-action", isAuthenticated, async (req: any, res) => {
+    try {
+      const { text } = req.body;
+      if (!text) return res.status(400).json({ message: "Text is required" });
+      const allProjects = await storage.getProjects();
+      const parsed = await parseActionFromText(text, allProjects);
+      if (parsed.intent === "query") {
+        const stats = await storage.getDashboardStats();
+        const answer = await queryProjects(text, allProjects, stats);
+        return res.json({ ...parsed, answer });
+      }
+      res.json(parsed);
+    } catch (err) {
+      console.error("AI parse action error:", err);
+      res.status(500).json({ message: "Failed to parse action" });
+    }
+  });
+
+  app.post("/api/ai/execute-action", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      const { intent, projectId, stageId, parameters } = req.body;
+      const { userId, userName } = getUserInfo(req);
+
+      const allowedIntents = ["add_cost", "update_project", "update_stage", "add_comment", "add_risk"];
+      if (!intent || !projectId || !allowedIntents.includes(intent)) {
+        return res.status(400).json({ message: "Valid intent and projectId are required" });
+      }
+
+      const project = await storage.getProject(projectId);
+      if (!project) return res.status(404).json({ message: "Project not found" });
+
+      if (intent === "add_cost" && (!parameters?.amount || Number(parameters.amount) <= 0)) {
+        return res.status(400).json({ message: "Valid positive amount is required for cost entries" });
+      }
+      if (intent === "add_comment" && !parameters?.content?.trim()) {
+        return res.status(400).json({ message: "Comment content is required" });
+      }
+
+      let result: any = {};
+
+      switch (intent) {
+        case "add_cost": {
+          const [costEntry] = await db.insert(projectCosts).values({
+            projectId,
+            category: parameters.category || "Other",
+            description: parameters.description || "AI-added cost entry",
+            amount: String(parameters.amount || 0),
+            vendor: parameters.vendor || null,
+            invoiceRef: parameters.invoiceRef || null,
+            costDate: parameters.costDate ? new Date(parameters.costDate) : new Date(),
+            addedBy: userId,
+            addedByName: userName,
+          }).returning();
+          const allCosts = await db.select().from(projectCosts).where(eq(projectCosts.projectId, projectId));
+          const total = allCosts.reduce((sum: number, c: any) => sum + Number(c.amount), 0);
+          await db.update(projects).set({ actualCost: String(total), updatedAt: new Date() }).where(eq(projects.id, projectId));
+          await storage.createActivityLog({
+            action: "ai_add_cost",
+            entityType: "project",
+            entityId: projectId,
+            userId,
+            userName,
+            details: `AI assistant added cost: AED ${parameters.amount} - ${parameters.description}`,
+          });
+          result = { message: `Cost of AED ${Number(parameters.amount).toLocaleString()} added to "${project.name}"`, costEntry };
+          break;
+        }
+        case "update_project": {
+          const updates: any = {};
+          if (parameters.status) updates.status = parameters.status;
+          if (parameters.ragStatus) updates.ragStatus = parameters.ragStatus;
+          if (parameters.percentComplete !== undefined) updates.percentComplete = parameters.percentComplete;
+          if (parameters.description) updates.description = parameters.description;
+          const updated = await storage.updateProject(projectId, updates);
+          await storage.createActivityLog({
+            action: "ai_update_project",
+            entityType: "project",
+            entityId: projectId,
+            userId,
+            userName,
+            details: `AI assistant updated project: ${JSON.stringify(updates)}`,
+          });
+          result = { message: `Project "${project.name}" updated successfully`, updated };
+          break;
+        }
+        case "update_stage": {
+          if (!stageId) return res.status(400).json({ message: "Stage ID is required for stage updates" });
+          const stageUpdates: any = {};
+          if (parameters.status) stageUpdates.status = parameters.status;
+          if (parameters.percentComplete !== undefined) stageUpdates.percentComplete = parameters.percentComplete;
+          if (parameters.delayDays !== undefined) stageUpdates.delayDays = parameters.delayDays;
+          if (parameters.delayReason) stageUpdates.delayReason = parameters.delayReason;
+          if (parameters.responsibleParty) stageUpdates.responsibleParty = parameters.responsibleParty;
+          if (parameters.actualStartDate) stageUpdates.actualStartDate = new Date(parameters.actualStartDate);
+          if (parameters.actualEndDate) stageUpdates.actualEndDate = new Date(parameters.actualEndDate);
+          const updatedStage = await storage.updateStage(stageId, stageUpdates);
+          await storage.createActivityLog({
+            action: "ai_update_stage",
+            entityType: "stage",
+            entityId: stageId,
+            userId,
+            userName,
+            details: `AI assistant updated stage: ${JSON.stringify(stageUpdates)}`,
+          });
+          result = { message: `Stage updated successfully`, updatedStage };
+          break;
+        }
+        case "add_comment": {
+          const comment = await storage.createComment({
+            projectId,
+            userId,
+            userName,
+            content: parameters.content || "Update via AI assistant",
+          });
+          await storage.createActivityLog({
+            action: "ai_add_comment",
+            entityType: "project",
+            entityId: projectId,
+            userId,
+            userName,
+            details: `AI assistant added comment to project`,
+          });
+          result = { message: `Comment added to "${project.name}"`, comment };
+          break;
+        }
+        case "add_risk": {
+          const risk = await storage.createProjectRisk({
+            projectId,
+            riskType: parameters.riskType || "Operational",
+            description: parameters.description || "Risk identified via AI",
+            likelihood: parameters.likelihood || "Medium",
+            impact: parameters.impact || "Medium",
+            mitigationPlan: parameters.mitigationPlan || null,
+            status: "Open",
+            raisedBy: userName,
+          });
+          await storage.createActivityLog({
+            action: "ai_add_risk",
+            entityType: "project",
+            entityId: projectId,
+            userId,
+            userName,
+            details: `AI assistant added risk: ${parameters.description}`,
+          });
+          result = { message: `Risk added to "${project.name}"`, risk };
+          break;
+        }
+        default:
+          return res.status(400).json({ message: `Unknown action intent: ${intent}` });
+      }
+
+      res.json(result);
+    } catch (err) {
+      console.error("AI execute action error:", err);
+      res.status(500).json({ message: "Failed to execute action" });
     }
   });
 

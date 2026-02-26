@@ -90,7 +90,7 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 3. **Budget Variance Analysis** - AI projects final cost, calculates CPI, identifies budget risk factors
 4. **SLA Forecasting** - Predicts breach dates and likelihood per stage based on velocity
 5. **Delay Root Cause Analysis** - AI analyzes delayed stages, suggests root cause and corrective actions
-6. **Natural Language Chat** - Floating "Ask AI" widget for querying project data in plain English
+6. **AI Action Assistant** - Voice-enabled floating chat that can both answer questions AND execute actions (add costs, update projects/stages, add comments, add risks). Uses speech-to-text (Web Speech API), parses natural language into structured actions via OpenAI, shows confirmation cards before execution, then performs the action via API
 7. **Smart Notifications** - AI-generated notifications from SLA engine, status changes, RAG alerts, task assignments
 8. **Monthly Report Generator** - AI generates structured slide content, then pptxgenjs builds a branded PowerPoint with title, KPI dashboard, per-project status, financials, risks, and recommendations
 
@@ -102,6 +102,8 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - POST `/api/ai/sla-forecast/:projectId` - SLA breach predictions
 - POST `/api/ai/query` - Natural language Q&A (body: { question: string })
 - POST `/api/ai/budget-analysis/:projectId` - Budget variance analysis
+- POST `/api/ai/parse-action` - Parse natural language into structured action (body: { text: string })
+- POST `/api/ai/execute-action` - Execute a confirmed action (body: { intent, projectId, stageId?, parameters })
 
 ## Key Files
 - `shared/schema.ts` - Database schema and types
