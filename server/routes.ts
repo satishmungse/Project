@@ -600,7 +600,7 @@ export async function registerRoutes(
           } as any);
           if (pd.stages && Array.isArray(pd.stages)) {
             for (const stg of pd.stages) {
-              await storage.createStage(project.id, {
+              const createdStage = await storage.createStage(project.id, {
                 name: stg.name,
                 sequence: stg.sequence || 1,
                 ownerId: stg.ownerId || null,
@@ -609,6 +609,24 @@ export async function registerRoutes(
                 plannedEndDate: stg.plannedEndDate || null,
                 status: stg.status || "Pending",
               } as any);
+              if (stg.subTasks && Array.isArray(stg.subTasks)) {
+                for (const st of stg.subTasks) {
+                  await storage.createSubTask({
+                    stageId: createdStage.id,
+                    projectId: project.id,
+                    name: st.name,
+                    description: st.description || null,
+                    assignee: st.assignee || "",
+                    status: st.status || "Pending",
+                    plannedStartDate: st.plannedStartDate ? new Date(st.plannedStartDate).toISOString() : null,
+                    plannedEndDate: st.plannedEndDate ? new Date(st.plannedEndDate).toISOString() : null,
+                    estimatedCost: st.estimatedCost || null,
+                    actualCost: null,
+                    slaWorkingDays: st.slaWorkingDays || null,
+                    percentComplete: 0,
+                  } as any);
+                }
+              }
             }
           }
           results.imported++;

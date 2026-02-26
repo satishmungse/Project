@@ -163,8 +163,11 @@ function KanbanColumn({
   );
 }
 
-const CSV_TEMPLATE_HEADERS = "name,businessUnit,projectType,priority,sponsor,pmoOwner,location,description,plannedStartDate,plannedEndDate,approvedBudget";
-const CSV_TEMPLATE_EXAMPLE = `Dubai Marina Office Fitout,Commercial Real Estate,Fitout,Critical,Abdullah Sheikh,Ahmed Al Mansouri,Dubai,Complete office fitout,2026-01-15,2026-06-30,2500000`;
+const CSV_TEMPLATE_HEADERS = "name,businessUnit,projectType,priority,sponsor,pmoOwner,location,description,plannedStartDate,plannedEndDate,approvedBudget,stageName,stageSequence,stageSlaWorkingDays,stagePlannedStart,stagePlannedEnd,subtaskName,subtaskAssignee,subtaskStatus,subtaskPlannedStart,subtaskPlannedEnd,subtaskEstimatedCost";
+const CSV_TEMPLATE_EXAMPLE = `Dubai Marina Office Fitout,Commercial Real Estate,Fitout,Critical,Abdullah Sheikh,Ahmed Al Mansouri,Dubai,Complete office fitout,2026-01-15,2026-06-30,2500000,Budget Approval,1,10,2026-01-15,2026-01-29,Review financials,Fatima Ali,Pending,2026-01-15,2026-01-20,0
+Dubai Marina Office Fitout,Commercial Real Estate,Fitout,Critical,Abdullah Sheikh,Ahmed Al Mansouri,Dubai,Complete office fitout,2026-01-15,2026-06-30,2500000,Budget Approval,1,10,2026-01-15,2026-01-29,Prepare cost estimate,Ahmed Al Mansouri,Pending,2026-01-20,2026-01-29,0
+Dubai Marina Office Fitout,Commercial Real Estate,Fitout,Critical,Abdullah Sheikh,Ahmed Al Mansouri,Dubai,Complete office fitout,2026-01-15,2026-06-30,2500000,Procurement,2,20,2026-01-30,2026-02-26,Vendor shortlisting,Mohammed Hassan,Pending,2026-01-30,2026-02-10,0
+Data Center Upgrade,IT Infrastructure,IT Infrastructure,High,Sarah Johnson,Ahmed Al Mansouri,,Upgrade cooling systems,2026-02-01,2026-08-31,5000000,,,,,,,,,,`;
 
 function parseCSV(text: string): Record<string, string>[] {
   const lines = text.trim().split(/\r?\n/);
@@ -195,21 +198,57 @@ function ImportProjectsDialog() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const importMutation = useMutation({
-    mutationFn: async (projects: Record<string, string>[]) => {
-      const mapped = projects.map(p => ({
-        name: p.name || "",
-        businessUnit: p.businessUnit || "",
-        projectType: p.projectType || "",
-        priority: p.priority || "Medium",
-        sponsor: p.sponsor || "",
-        pmoOwner: p.pmoOwner || "",
-        location: p.location || null,
-        description: p.description || "",
-        plannedStartDate: p.plannedStartDate || null,
-        plannedEndDate: p.plannedEndDate || null,
-        approvedBudget: p.approvedBudget ? Number(p.approvedBudget) : 0,
-      }));
-      const res = await apiRequest("POST", "/api/projects/import", { projects: mapped });
+    mutationFn: async (rows: Record<string, string>[]) => {
+      const projectMap = new Map<string, any>();
+      for (const r of rows) {
+        const pName = r.name || "";
+        if (!pName) continue;
+        if (!projectMap.has(pName)) {
+          projectMap.set(pName, {
+            name: pName,
+            businessUnit: r.businessUnit || "",
+            projectType: r.projectType || "",
+            priority: r.priority || "Medium",
+            sponsor: r.sponsor || "",
+            pmoOwner: r.pmoOwner || "",
+            location: r.location || null,
+            description: r.description || "",
+            plannedStartDate: r.plannedStartDate || null,
+            plannedEndDate: r.plannedEndDate || null,
+            approvedBudget: r.approvedBudget ? Number(r.approvedBudget) : 0,
+            stages: [],
+          });
+        }
+        const proj = projectMap.get(pName)!;
+        const stageName = r.stageName?.trim();
+        if (stageName) {
+          let stage = proj.stages.find((s: any) => s.name === stageName);
+          if (!stage) {
+            stage = {
+              name: stageName,
+              sequence: r.stageSequence ? Number(r.stageSequence) : proj.stages.length + 1,
+              slaWorkingDays: r.stageSlaWorkingDays ? Number(r.stageSlaWorkingDays) : 10,
+              plannedStartDate: r.stagePlannedStart || null,
+              plannedEndDate: r.stagePlannedEnd || null,
+              subTasks: [],
+            };
+            proj.stages.push(stage);
+          }
+          const subtaskName = r.subtaskName?.trim();
+          if (subtaskName) {
+            stage.subTasks.push({
+              name: subtaskName,
+              assignee: r.subtaskAssignee || "",
+              status: r.subtaskStatus || "Pending",
+              plannedStartDate: r.subtaskPlannedStart || null,
+              plannedEndDate: r.subtaskPlannedEnd || null,
+              estimatedCost: r.subtaskEstimatedCost ? String(r.subtaskEstimatedCost) : null,
+            });
+          }
+        }
+      }
+      const projects = Array.from(projectMap.values());
+      const res = await apiRequest("POST", "/api/projects/import", { projects });
       return res.json();
     },
     onSuccess: (data) => {
@@ -345,48 +384,66 @@ function ImportProjectsDialog() {
               />
             </div>
 
-            {parsedProjects.length > 0 && (
-              <>
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium text-foreground">{parsedProjects.length} project(s) found</p>
-                  <Button variant="ghost" size="sm" onClick={() => { setParsedProjects([]); setFileName(""); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
-                    <X className="w-4 h-4 mr-1" /> Clear
-                  </Button>
-                </div>
-                <div className="overflow-x-auto max-h-64 border rounded-lg">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="font-semibold">#</TableHead>
-                        <TableHead className="font-semibold">Name</TableHead>
-                        <TableHead className="font-semibold">Business Unit</TableHead>
-                        <TableHead className="font-semibold">Type</TableHead>
-                        <TableHead className="font-semibold">Priority</TableHead>
-                        <TableHead className="font-semibold">Budget (AED)</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {parsedProjects.map((p, i) => (
-                        <TableRow key={i} data-testid={`row-import-preview-${i}`}>
-                          <TableCell className="text-muted-foreground">{i + 1}</TableCell>
-                          <TableCell className="font-medium">{p.name || "—"}</TableCell>
-                          <TableCell>{p.businessUnit || "—"}</TableCell>
-                          <TableCell>{p.projectType || "—"}</TableCell>
-                          <TableCell>{p.priority || "Medium"}</TableCell>
-                          <TableCell>{p.approvedBudget ? Number(p.approvedBudget).toLocaleString() : "0"}</TableCell>
+            {parsedProjects.length > 0 && (() => {
+              const uniqueProjects = new Map<string, { row: Record<string, string>; stages: Set<string>; subtasks: number }>();
+              for (const r of parsedProjects) {
+                const name = r.name || "";
+                if (!name) continue;
+                if (!uniqueProjects.has(name)) {
+                  uniqueProjects.set(name, { row: r, stages: new Set(), subtasks: 0 });
+                }
+                const entry = uniqueProjects.get(name)!;
+                if (r.stageName?.trim()) entry.stages.add(r.stageName.trim());
+                if (r.subtaskName?.trim()) entry.subtasks++;
+              }
+              const projectsList = Array.from(uniqueProjects.entries());
+              return (
+                <>
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium text-foreground">{projectsList.length} project(s), {parsedProjects.reduce((n, r) => n + (r.stageName?.trim() ? 0 : 0), 0) || Array.from(uniqueProjects.values()).reduce((n, e) => n + e.stages.size, 0)} stage(s), {Array.from(uniqueProjects.values()).reduce((n, e) => n + e.subtasks, 0)} subtask(s) found</p>
+                    <Button variant="ghost" size="sm" onClick={() => { setParsedProjects([]); setFileName(""); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
+                      <X className="w-4 h-4 mr-1" /> Clear
+                    </Button>
+                  </div>
+                  <div className="overflow-x-auto max-h-64 border rounded-lg">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="font-semibold">#</TableHead>
+                          <TableHead className="font-semibold">Name</TableHead>
+                          <TableHead className="font-semibold">Business Unit</TableHead>
+                          <TableHead className="font-semibold">Type</TableHead>
+                          <TableHead className="font-semibold">Priority</TableHead>
+                          <TableHead className="font-semibold">Budget (AED)</TableHead>
+                          <TableHead className="font-semibold">Stages</TableHead>
+                          <TableHead className="font-semibold">Subtasks</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-                <DialogFooter>
-                  <Button variant="outline" onClick={handleClose} data-testid="button-cancel-import">Cancel</Button>
-                  <Button onClick={() => importMutation.mutate(parsedProjects)} disabled={importMutation.isPending} data-testid="button-submit-import">
-                    {importMutation.isPending ? "Importing..." : `Import ${parsedProjects.length} Project(s)`}
-                  </Button>
-                </DialogFooter>
-              </>
-            )}
+                      </TableHeader>
+                      <TableBody>
+                        {projectsList.map(([name, entry], i) => (
+                          <TableRow key={i} data-testid={`row-import-preview-${i}`}>
+                            <TableCell className="text-muted-foreground">{i + 1}</TableCell>
+                            <TableCell className="font-medium">{name || "—"}</TableCell>
+                            <TableCell>{entry.row.businessUnit || "—"}</TableCell>
+                            <TableCell>{entry.row.projectType || "—"}</TableCell>
+                            <TableCell>{entry.row.priority || "Medium"}</TableCell>
+                            <TableCell>{entry.row.approvedBudget ? Number(entry.row.approvedBudget).toLocaleString() : "0"}</TableCell>
+                            <TableCell>{entry.stages.size}</TableCell>
+                            <TableCell>{entry.subtasks}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={handleClose} data-testid="button-cancel-import">Cancel</Button>
+                    <Button onClick={() => importMutation.mutate(parsedProjects)} disabled={importMutation.isPending} data-testid="button-submit-import">
+                      {importMutation.isPending ? "Importing..." : `Import ${projectsList.length} Project(s)`}
+                    </Button>
+                  </DialogFooter>
+                </>
+              );
+            })()}
           </div>
         )}
       </DialogContent>
