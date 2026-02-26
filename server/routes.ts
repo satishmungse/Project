@@ -572,6 +572,29 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/alerts", isAuthenticated, async (_req: any, res) => {
+    try {
+      const allAlerts = await storage.getAlerts();
+      res.json(allAlerts);
+    } catch (err) {
+      console.error("Error fetching alerts:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/alerts/:id/resolve", isAuthenticated, async (req: any, res) => {
+    try {
+      const id = Number(req.params.id);
+      const resolved = await storage.resolveAlert(id);
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "resolve_alert", entityType: "alert", entityId: id, details: `Resolved alert: "${resolved.message}"` });
+      res.json(resolved);
+    } catch (err) {
+      console.error("Error resolving alert:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.post("/api/projects/import", isAuthenticated, canEdit, async (req: any, res) => {
     try {
       const projectsData = req.body.projects;
