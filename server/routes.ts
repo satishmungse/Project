@@ -16,6 +16,7 @@ import bcrypt from "bcryptjs";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
+import crypto from "crypto";
 
 const uploadDir = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
@@ -177,6 +178,74 @@ export async function registerRoutes(
 
   await setupAuth(app);
   registerAuthRoutes(app);
+
+  app.get("/api/external/task/:token", async (req, res) => {
+    try {
+      const token = req.params.token;
+      const [task] = await db.select().from(subTasks).where(eq(subTasks.externalToken, token));
+      if (!task) return res.status(404).json({ message: "Task not found or link has expired" });
+      const stage = await storage.getStage(task.stageId);
+      const project = task.projectId ? await storage.getProject(task.projectId) : null;
+      res.json({
+        id: task.id,
+        name: task.name,
+        description: task.description,
+        status: task.status,
+        assignee: task.assignee,
+        assigneeEmail: task.assigneeEmail,
+        plannedStartDate: task.plannedStartDate,
+        plannedEndDate: task.plannedEndDate,
+        actualStartDate: task.actualStartDate,
+        actualEndDate: task.actualEndDate,
+        percentComplete: task.percentComplete,
+        slaStatus: task.slaStatus,
+        projectName: project?.name || "Unknown Project",
+        stageName: stage?.name || "Unknown Stage",
+        projectId: task.projectId,
+      });
+    } catch (err) {
+      console.error("Error fetching external task:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/external/task/:token", async (req, res) => {
+    try {
+      const token = req.params.token;
+      const [task] = await db.select().from(subTasks).where(eq(subTasks.externalToken, token));
+      if (!task) return res.status(404).json({ message: "Task not found or link has expired" });
+
+      const allowedFields: Record<string, any> = {};
+      if (req.body.status) allowedFields.status = req.body.status;
+      if (req.body.percentComplete !== undefined) allowedFields.percentComplete = Number(req.body.percentComplete);
+      if (req.body.actualStartDate) allowedFields.actualStartDate = new Date(req.body.actualStartDate);
+      if (req.body.actualEndDate) allowedFields.actualEndDate = new Date(req.body.actualEndDate);
+      if (req.body.status === 'Completed' && !req.body.actualEndDate && task.status !== 'Completed') {
+        allowedFields.actualEndDate = new Date();
+      }
+      if (req.body.status === 'In Progress' && !task.actualStartDate && !req.body.actualStartDate) {
+        allowedFields.actualStartDate = new Date();
+      }
+
+      allowedFields.updatedAt = new Date();
+      const [updated] = await db.update(subTasks).set(allowedFields).where(eq(subTasks.externalToken, token)).returning();
+
+      await storage.createActivityLog({
+        userId: "external",
+        userName: task.assignee || task.assigneeEmail || "External User",
+        action: "update",
+        entityType: "subtask",
+        entityId: task.id,
+        details: `External user updated task "${task.name}" status to "${allowedFields.status || task.status}"`,
+      });
+
+      await syncStageDatesAndStatus(task.stageId);
+      res.json(updated);
+    } catch (err) {
+      console.error("Error updating external task:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
 
   app.get(api.dashboard.stats.path, async (req, res) => {
     try {
@@ -1076,9 +1145,24 @@ export async function registerRoutes(
           body[f] = null;
         }
       }
+      if (body.assigneeEmail && !body.externalToken) {
+        body.externalToken = crypto.randomUUID();
+      }
       const subTask = await storage.createSubTask({ ...body, stageId, projectId: stage.projectId });
       if (subTask.assignee) {
         await notifyAssignee(subTask.assignee, subTask.name, stageId, stage.projectId);
+      }
+      if (subTask.assigneeEmail && subTask.externalToken) {
+        const project = await storage.getProject(stage.projectId);
+        sendTaskAssignmentEmail({
+          recipientEmail: subTask.assigneeEmail,
+          recipientName: subTask.assignee || "External Assignee",
+          projectName: project?.name || "Project",
+          projectId: stage.projectId,
+          taskName: subTask.name,
+          stageName: stage.name,
+          externalToken: subTask.externalToken,
+        }).catch(() => {});
       }
       await syncStageDatesAndStatus(stageId);
       res.status(201).json(subTask);
@@ -1115,10 +1199,26 @@ export async function registerRoutes(
       if (body.status === 'In Progress' && !body.actualStartDate && !existing?.actualStartDate) {
         body.actualStartDate = new Date();
       }
+      if (body.assigneeEmail && body.assigneeEmail !== existing?.assigneeEmail) {
+        body.externalToken = crypto.randomUUID();
+      }
       const subTask = await storage.updateSubTask(Number(req.params.id), body);
       if (subTask.assignee && subTask.assignee !== existing?.assignee) {
         const stage = existing?.stageId ? await storage.getStage(existing.stageId) : null;
         await notifyAssignee(subTask.assignee, subTask.name, existing?.stageId || 0, stage?.projectId);
+      }
+      if (subTask.assigneeEmail && subTask.externalToken && subTask.assigneeEmail !== existing?.assigneeEmail) {
+        const stage = existing?.stageId ? await storage.getStage(existing.stageId) : null;
+        const project = stage?.projectId ? await storage.getProject(stage.projectId) : null;
+        sendTaskAssignmentEmail({
+          recipientEmail: subTask.assigneeEmail,
+          recipientName: subTask.assignee || "External Assignee",
+          projectName: project?.name || "Project",
+          projectId: stage?.projectId || 0,
+          taskName: subTask.name,
+          stageName: stage?.name || "Stage",
+          externalToken: subTask.externalToken,
+        }).catch(() => {});
       }
       if (existing?.stageId) {
         await syncStageDatesAndStatus(existing.stageId);

@@ -84,6 +84,7 @@ const subTaskSchema = z.object({
   description: z.string().optional(),
   status: z.string().min(1),
   assignee: z.string().optional(),
+  assigneeEmail: z.string().email("Invalid email").optional().or(z.literal("")),
   estimatedCost: z.string().optional(),
   actualCost: z.string().optional(),
   plannedStartDate: z.string().optional(),
@@ -1377,6 +1378,8 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allSta
                   <span className="font-medium">{task.name}</span>
                   <StatusBadge status={task.status} />
                   {task.assignee && <span className="text-xs text-muted-foreground">({task.assignee})</span>}
+                  {(task as any).assigneeEmail && !task.assignee && <span className="text-xs text-muted-foreground">({(task as any).assigneeEmail})</span>}
+                  {(task as any).assigneeEmail && <span className="text-xs bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded font-medium">External</span>}
                 </div>
                 {task.description && <p className="text-xs text-muted-foreground mt-1">{task.description}</p>}
                 <div className="flex gap-4 mt-1 text-xs text-muted-foreground flex-wrap">
@@ -1406,6 +1409,7 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allSta
                         description: task.description || '',
                         status: task.status,
                         assignee: task.assignee || '',
+                        assigneeEmail: (task as any).assigneeEmail || '',
                         estimatedCost: task.estimatedCost || '',
                         actualCost: task.actualCost || '',
                         plannedStartDate: toDateStr(task.plannedStartDate),
@@ -1492,6 +1496,12 @@ function SubTaskForm({ onSubmit, isPending, isEdit, defaultValues, allStakeholde
             </FormItem>
           )} />
         </div>
+        <FormField control={form.control} name="assigneeEmail" render={({ field }) => (
+          <FormItem><FormLabel>Assignee Email <span className="text-xs text-muted-foreground font-normal">(for external users without system access)</span></FormLabel>
+            <FormControl><Input type="email" placeholder="e.g. contractor@company.com" {...field} data-testid="input-assignee-email" /></FormControl>
+            <FormMessage />
+          </FormItem>
+        )} />
         <div className="grid grid-cols-2 gap-4">
           <FormField control={form.control} name="estimatedCost" render={({ field }) => (
             <FormItem><FormLabel>Estimated Cost (AED)</FormLabel><FormControl><Input type="number" step="0.01" placeholder="0.00" {...field} /></FormControl><FormMessage /></FormItem>

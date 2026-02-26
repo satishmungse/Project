@@ -16,6 +16,7 @@ import type { Notification } from "@shared/schema";
 import { AIChatWidget } from "@/components/ai-chat";
 import NotFound from "@/pages/not-found";
 import Login from "@/pages/login";
+import ExternalTask from "@/pages/external-task";
 
 import MyWork from "@/pages/my-work";
 import Dashboard from "@/pages/dashboard";
@@ -266,6 +267,11 @@ function AuthenticatedApp() {
 
 function AppContent() {
   const { user, isLoading } = useAuth();
+  const [location] = useLocation();
+
+  if (location.startsWith("/external/task/")) {
+    return <ExternalTask />;
+  }
 
   if (isLoading) {
     return (

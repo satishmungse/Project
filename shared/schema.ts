@@ -136,6 +136,8 @@ export const subTasks = pgTable("sub_tasks", {
   description: text("description"),
   status: text("status").notNull().default("Pending"),
   assignee: text("assignee"),
+  assigneeEmail: text("assignee_email"),
+  externalToken: text("external_token"),
   estimatedCost: decimal("estimated_cost", { precision: 15, scale: 2 }),
   actualCost: decimal("actual_cost", { precision: 15, scale: 2 }),
   slaWorkingDays: integer("sla_working_days"),

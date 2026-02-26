@@ -293,7 +293,20 @@ export async function sendTaskAssignmentEmail(params: {
   projectId: number;
   taskName: string;
   stageName: string;
+  externalToken?: string;
 }): Promise<boolean> {
+  const appUrl = process.env.REPLIT_DEV_DOMAIN
+    ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+    : process.env.REPL_SLUG
+    ? `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`
+    : "";
+
+  let extraDetails = "";
+  if (params.externalToken && appUrl) {
+    const taskUrl = `${appUrl}/external/task/${params.externalToken}`;
+    extraDetails = `<br/><br/>You can view and update the status of this task using the link below — no login required:<br/><a href="${taskUrl}" style="color:#7C3AED;font-weight:600;">Update Task Status →</a>`;
+  }
+
   return sendNotificationEmail({
     to: params.recipientEmail,
     recipientName: params.recipientName,
@@ -302,6 +315,6 @@ export async function sendTaskAssignmentEmail(params: {
     projectName: params.projectName,
     projectId: params.projectId,
     stageName: params.stageName,
-    details: `You have been assigned a new task "<strong>${params.taskName}</strong>" in stage "<strong>${params.stageName}</strong>" on project "<strong>${params.projectName}</strong>". Please review and begin work on this task.`,
+    details: `You have been assigned a new task "<strong>${params.taskName}</strong>" in stage "<strong>${params.stageName}</strong>" on project "<strong>${params.projectName}</strong>". Please review and begin work on this task.${extraDetails}`,
   });
 }

@@ -38,6 +38,7 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 24. **Escalation Workflow** - SLA notifications escalated to stakeholders based on their configured escalation level
 25. **Project Change Log** - Field-level change tracking on project updates with activity timeline in project details
 26. **Email Notifications** - SendGrid-powered email alerts for SLA breaches, status/RAG changes, task assignments, and escalation notifications with branded HTML templates
+27. **External Task Assignment** - Assign tasks to people without system access via email; they receive a secure link to view and update their task status without logging in
 
 ## Access Control Roles
 - **admin** - Full access: manage users, assign roles, delete projects/stakeholders, manage templates
