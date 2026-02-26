@@ -45,70 +45,67 @@ export default function Dashboard() {
   ];
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-3xl md:text-4xl font-display font-bold text-foreground tracking-tight">PMO Dashboard</h1>
-        <p className="text-muted-foreground">Overview of infrastructure projects, SLA compliance, and financial impacts.</p>
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-display font-bold text-foreground tracking-tight">Dashboard</h1>
+        <p className="text-sm text-muted-foreground">Overview of infrastructure projects, SLA compliance, and financial impacts</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         <StatsCard 
           title="Total Projects" 
           value={stats?.totalProjects || 0} 
           subtitle={`${stats?.activeProjects || 0} active`}
-          icon={<Briefcase className="w-5 h-5 text-primary" />} 
-          className="bg-primary/5 border-primary/20"
+          icon={<Briefcase className="w-5 h-5 text-violet-500" />} 
+          className=""
         />
         <StatsCard 
-          title="Total Delay Days" 
+          title="Delay Days" 
           value={stats?.totalDelayDays || 0} 
-          subtitle={`${stats?.delayedProjects || 0} projects delayed`}
+          subtitle={`${stats?.delayedProjects || 0} delayed`}
           icon={<Clock className="w-5 h-5 text-amber-500" />} 
-          className="bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/50"
+          className=""
         />
         <StatsCard 
           title="Financial Impact" 
-          value={`AED ${Number(stats?.totalFinancialImpact || 0).toLocaleString()}`} 
-          subtitle="Cumulative delay costs"
-          icon={<DollarSign className="w-5 h-5 text-red-500" />} 
-          className="bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/50"
+          value={`AED ${(Number(stats?.totalFinancialImpact || 0) / 1000).toFixed(0)}K`} 
+          subtitle="Delay costs"
+          icon={<DollarSign className="w-5 h-5 text-rose-500" />} 
+          className=""
         />
         <StatsCard 
-          title="Action Required" 
+          title="Alerts" 
           value={stats?.unresolvedAlerts || 0} 
-          subtitle="Unresolved alerts"
-          icon={<AlertTriangle className="w-5 h-5 text-purple-500" />} 
-          className="bg-purple-50 dark:bg-purple-950/20 border-purple-200 dark:border-purple-900/50"
+          subtitle="Unresolved"
+          icon={<AlertTriangle className="w-5 h-5 text-orange-500" />} 
+          className=""
         />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
         <StatsCard 
-          title="Penalties Accrued" 
-          value={`AED ${Number(stats?.totalPenaltiesAccrued || 0).toLocaleString()}`} 
-          subtitle="Total contractor penalties"
-          icon={<DollarSign className="w-5 h-5 text-orange-500" />} 
-          className="bg-orange-50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-900/50"
+          title="Penalties" 
+          value={`AED ${(Number(stats?.totalPenaltiesAccrued || 0) / 1000).toFixed(0)}K`} 
+          subtitle="Accrued"
+          icon={<DollarSign className="w-5 h-5 text-red-500" />} 
+          className=""
           data-testid="stat-penalties-accrued"
         />
         <StatsCard 
-          title="Penalties Recovered" 
-          value={`AED ${Number(stats?.totalPenaltiesRecovered || 0).toLocaleString()}`} 
-          subtitle="Recovered from contractors"
+          title="Recovered" 
+          value={`AED ${(Number(stats?.totalPenaltiesRecovered || 0) / 1000).toFixed(0)}K`} 
+          subtitle="From penalties"
           icon={<DollarSign className="w-5 h-5 text-emerald-500" />} 
-          className="bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50"
+          className=""
           data-testid="stat-penalties-recovered"
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="shadow-lg shadow-black/5 rounded-2xl hover-elevate overflow-visible">
-          <CardHeader>
-            <CardTitle className="font-display flex items-center gap-2">
-              <Activity className="w-5 h-5 text-primary" />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card className="rounded-xl border border-border/60 overflow-visible">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <Activity className="w-4 h-4 text-primary" />
               RAG Status Distribution
             </CardTitle>
-            <CardDescription>Current health of all infrastructure projects</CardDescription>
+            <CardDescription className="text-xs">Current health of all projects</CardDescription>
           </CardHeader>
           <CardContent className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -552,20 +549,20 @@ function PriorityBadge({ priority }: { priority: string }) {
   );
 }
 
-function StatsCard({ title, value, subtitle, icon, className = "" }: { title: string, value: string | number, subtitle: string, icon: React.ReactNode, className?: string }) {
+function StatsCard({ title, value, subtitle, icon, className = "", ...props }: { title: string, value: string | number, subtitle: string, icon: React.ReactNode, className?: string, [key: string]: any }) {
   return (
-    <Card className={`rounded-2xl border transition-all duration-300 hover:shadow-md ${className}`}>
-      <CardContent className="p-6">
+    <Card className={`rounded-xl border border-border/60 transition-all duration-200 hover:shadow-md hover:border-border bg-card ${className}`} {...props}>
+      <CardContent className="p-5">
         <div className="flex justify-between items-start">
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
-            <p className="text-3xl font-display font-bold text-foreground">{value}</p>
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{title}</p>
+            <p className="text-2xl font-display font-bold text-foreground">{value}</p>
           </div>
-          <div className="p-3 bg-background/50 rounded-xl backdrop-blur-sm">
+          <div className="p-2.5 rounded-lg bg-muted/50">
             {icon}
           </div>
         </div>
-        <p className="text-sm font-medium text-muted-foreground/80 mt-4">{subtitle}</p>
+        <p className="text-xs text-muted-foreground mt-3">{subtitle}</p>
       </CardContent>
     </Card>
   );

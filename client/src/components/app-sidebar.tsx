@@ -1,4 +1,4 @@
-import { Briefcase, FolderKanban, LayoutDashboard, Users, AlertTriangle, ShieldCheck, BarChart3, LogOut, ChevronRight, Bell, CheckCheck, Sparkles } from "lucide-react";
+import { Briefcase, FolderKanban, LayoutDashboard, Users, AlertTriangle, ShieldCheck, BarChart3, LogOut, Bell, CheckCheck, Sparkles, Home } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -23,6 +23,17 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { formatDistanceToNow } from "date-fns";
 import type { Notification } from "@shared/schema";
+
+const NAV_ICON_COLORS: Record<string, string> = {
+  "My Work": "text-violet-400",
+  "Dashboard": "text-sky-400",
+  "Projects": "text-emerald-400",
+  "Stakeholders": "text-amber-400",
+  "Alerts": "text-rose-400",
+  "Reports": "text-teal-400",
+  "AI Insights": "text-fuchsia-400",
+  "Admin Panel": "text-orange-400",
+};
 
 const mainNav = [
   { title: "My Work", url: "/my-work", icon: Briefcase },
@@ -66,24 +77,24 @@ function NotificationBell() {
     <Popover>
       <PopoverTrigger asChild>
         <button
-          className="relative p-2 rounded-lg text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-muted transition-colors"
+          className="relative p-2 rounded-lg text-sidebar-foreground/60 hover:text-white hover:bg-white/10 transition-all duration-150"
           data-testid="button-notifications"
         >
           <Bell className="h-5 w-5" />
           {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 h-5 min-w-5 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center" data-testid="badge-notification-count">
+            <span className="absolute -top-0.5 -right-0.5 h-5 min-w-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center animate-in zoom-in duration-200" data-testid="badge-notification-count">
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 p-0" side="right" align="start" sideOffset={8}>
-        <div className="flex items-center justify-between px-4 py-3 border-b">
+      <PopoverContent className="w-80 p-0 rounded-xl shadow-xl border-border/50" side="right" align="start" sideOffset={8}>
+        <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30">
           <h4 className="text-sm font-semibold">Notifications</h4>
           {unreadCount > 0 && (
             <button
               onClick={() => markAllReadMutation.mutate()}
-              className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 font-medium"
+              className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 font-medium"
               data-testid="button-mark-all-read"
             >
               <CheckCheck className="h-3 w-3" />
@@ -97,11 +108,11 @@ function NotificationBell() {
               No notifications
             </div>
           ) : (
-            <div className="divide-y">
+            <div className="divide-y divide-border/50">
               {notifications.slice(0, 20).map((notif) => (
                 <button
                   key={notif.id}
-                  className={`w-full text-left px-4 py-3 hover:bg-muted/50 transition-colors ${!notif.isRead ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`}
+                  className={`w-full text-left px-4 py-3 hover:bg-muted/50 transition-colors ${!notif.isRead ? "bg-primary/5" : ""}`}
                   data-testid={`notification-item-${notif.id}`}
                   onClick={() => {
                     if (!notif.isRead) markReadMutation.mutate(notif.id);
@@ -114,7 +125,7 @@ function NotificationBell() {
                       <div className="flex items-center gap-2">
                         <p className="text-xs font-semibold truncate">{notif.title}</p>
                         {!notif.isRead && (
-                          <span className="h-2 w-2 rounded-full bg-blue-500 flex-shrink-0" />
+                          <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0" />
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{notif.message}</p>
@@ -132,7 +143,7 @@ function NotificationBell() {
           <div className="border-t px-4 py-2.5 text-center">
             <button
               onClick={() => setLocation("/alerts")}
-              className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+              className="text-xs text-primary hover:text-primary/80 font-medium"
               data-testid="link-view-all-notifications"
             >
               View all alerts
@@ -170,15 +181,15 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="p-5 pb-4">
+      <SidebarHeader className="p-4 pb-3">
         <div className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-3 px-1 flex-1 min-w-0">
-            <div className="h-10 w-10 rounded-xl bg-white flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm border border-sidebar-border">
-              <img src={alNaboodahLogo} alt="Al Naboodah" className="h-8 w-8 object-contain" />
+            <div className="h-9 w-9 rounded-lg bg-white flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm">
+              <img src={alNaboodahLogo} alt="Al Naboodah" className="h-7 w-7 object-contain" />
             </div>
             <div className="flex flex-col overflow-hidden group-data-[collapsible=icon]:hidden">
-              <span className="truncate font-bold text-base tracking-tight text-sidebar-foreground leading-tight">InfraTrack</span>
-              <span className="truncate text-[11px] font-medium tracking-wide text-sidebar-foreground/50">PMO Management</span>
+              <span className="truncate font-bold text-sm tracking-tight text-white leading-tight">InfraTrack</span>
+              <span className="truncate text-[10px] font-medium text-sidebar-foreground/50">work management</span>
             </div>
           </Link>
           <div className="group-data-[collapsible=icon]:hidden">
@@ -187,17 +198,16 @@ export function AppSidebar() {
         </div>
       </SidebarHeader>
 
-      <SidebarSeparator className="mx-5 opacity-60" />
-
-      <SidebarContent className="px-3 pt-3">
+      <SidebarContent className="px-3 pt-1">
         <SidebarGroup>
-          <SidebarGroupLabel className="text-[10px] uppercase tracking-[0.12em] font-semibold px-3 mb-1 text-sidebar-foreground/40">
-            Navigation
+          <SidebarGroupLabel className="text-[10px] uppercase tracking-[0.15em] font-semibold px-3 mb-0.5 text-sidebar-foreground/30">
+            Main
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {mainNav.map((item) => {
                 const isActive = location === item.url || (item.url !== "/" && location.startsWith(item.url));
+                const iconColor = NAV_ICON_COLORS[item.title] || "text-sidebar-foreground/60";
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
@@ -206,14 +216,13 @@ export function AppSidebar() {
                       tooltip={item.title}
                       size="default"
                       className={isActive
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-sm"
-                        : "text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-muted"
+                        ? "bg-sidebar-accent text-white font-medium"
+                        : "text-sidebar-foreground/70 hover:text-white hover:bg-white/10"
                       }
                     >
                       <Link href={item.url} data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, '-')}`}>
-                        <item.icon className={isActive ? "text-sidebar-primary" : ""} />
-                        <span>{item.title}</span>
-                        {isActive && <ChevronRight className="ml-auto h-3.5 w-3.5 opacity-50" />}
+                        <item.icon className={isActive ? "text-white" : iconColor} />
+                        <span className="text-[13px]">{item.title}</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -225,10 +234,10 @@ export function AppSidebar() {
 
         {(isAdmin || isPMO) && (
           <>
-            <SidebarSeparator className="mx-3 my-2 opacity-60" />
+            <SidebarSeparator className="mx-3 my-2 opacity-20" />
             <SidebarGroup>
-              <SidebarGroupLabel className="text-[10px] uppercase tracking-[0.12em] font-semibold px-3 mb-1 text-sidebar-foreground/40">
-                Administration
+              <SidebarGroupLabel className="text-[10px] uppercase tracking-[0.15em] font-semibold px-3 mb-0.5 text-sidebar-foreground/30">
+                Admin
               </SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
@@ -239,14 +248,13 @@ export function AppSidebar() {
                       tooltip="Admin Panel"
                       size="default"
                       className={location === "/admin"
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-sm"
-                        : "text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-muted"
+                        ? "bg-sidebar-accent text-white font-medium"
+                        : "text-sidebar-foreground/70 hover:text-white hover:bg-white/10"
                       }
                     >
                       <Link href="/admin" data-testid="nav-admin-panel">
-                        <ShieldCheck className={location === "/admin" ? "text-sidebar-primary" : ""} />
-                        <span>Admin Panel</span>
-                        {location === "/admin" && <ChevronRight className="ml-auto h-3.5 w-3.5 opacity-50" />}
+                        <ShieldCheck className={location === "/admin" ? "text-white" : NAV_ICON_COLORS["Admin Panel"]} />
+                        <span className="text-[13px]">Admin Panel</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -257,26 +265,26 @@ export function AppSidebar() {
         )}
       </SidebarContent>
 
-      <SidebarFooter className="p-4 mt-auto">
-        <SidebarSeparator className="mx-1 mb-3 opacity-60" />
+      <SidebarFooter className="p-3 mt-auto">
+        <div className="h-px bg-sidebar-border/30 mx-2 mb-3" />
         {user && (
           <div className="flex items-center gap-3 px-2 group-data-[collapsible=icon]:justify-center">
-            <Avatar className="h-9 w-9 flex-shrink-0 border-2 border-sidebar-primary/20">
-              <AvatarFallback className="bg-sidebar-primary/10 text-sidebar-primary text-xs font-bold">
+            <Avatar className="h-8 w-8 flex-shrink-0">
+              <AvatarFallback className="bg-gradient-to-br from-violet-500 to-purple-600 text-white text-xs font-bold">
                 {userInitials}
               </AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0 group-data-[collapsible=icon]:hidden">
-              <p className="text-sm font-semibold text-sidebar-foreground truncate leading-tight">
+              <p className="text-[13px] font-medium text-white truncate leading-tight">
                 {user.firstName && user.lastName ? `${user.firstName} ${user.lastName}` : user.firstName || "User"}
               </p>
-              <p className="text-[11px] text-sidebar-foreground/45 truncate">
+              <p className="text-[11px] text-sidebar-foreground/40 truncate">
                 {roleLabel[roleData?.role || ""] || "User"}
               </p>
             </div>
             <button
               onClick={() => logout()}
-              className="p-1.5 rounded-md text-sidebar-foreground/40 hover:text-destructive hover:bg-destructive/10 transition-colors group-data-[collapsible=icon]:hidden"
+              className="p-1.5 rounded-md text-sidebar-foreground/30 hover:text-rose-400 hover:bg-white/5 transition-colors group-data-[collapsible=icon]:hidden"
               data-testid="button-logout"
               title="Sign out"
             >
