@@ -32,6 +32,26 @@ function getUserInfo(req: any): { userId: string; userName: string } {
   return { userId, userName };
 }
 
+async function runSlaCheckAllProjects(): Promise<{ checkedProjects: number; alertsCreated: number }> {
+  try {
+    const allProjects = await storage.getProjects();
+    const activeProjects = allProjects.filter(p => p.status === "In Progress" || p.status === "Pending");
+    let alertsBefore = (await storage.getAlerts()).length;
+    for (const project of activeProjects) {
+      await runSlaCheck(project.id, storage);
+    }
+    let alertsAfter = (await storage.getAlerts()).length;
+    const result = { checkedProjects: activeProjects.length, alertsCreated: alertsAfter - alertsBefore };
+    if (result.alertsCreated > 0) {
+      console.log(`[SLA Engine] Checked ${result.checkedProjects} projects, created ${result.alertsCreated} new alerts`);
+    }
+    return result;
+  } catch (error) {
+    console.error("[SLA Engine] Error running SLA check:", error);
+    return { checkedProjects: 0, alertsCreated: 0 };
+  }
+}
+
 function isRole(...allowedRoles: AppRole[]): RequestHandler {
   return async (req: any, res, next) => {
     try {
@@ -1213,6 +1233,16 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/alerts/run-sla-check", isAuthenticated, async (_req: any, res) => {
+    try {
+      const result = await runSlaCheckAllProjects();
+      res.json(result);
+    } catch (error) {
+      console.error("Error running SLA check:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.post("/api/projects/:projectId/check-sla", async (req, res) => {
     try {
       const results = await runSlaCheck(Number(req.params.projectId), storage);
@@ -1521,6 +1551,16 @@ export async function registerRoutes(
   });
 
   await seedDatabase();
+
+  setTimeout(() => {
+    runSlaCheckAllProjects().then(r => {
+      if (r.checkedProjects > 0) console.log(`[SLA Engine] Startup check: ${r.checkedProjects} projects scanned, ${r.alertsCreated} alerts created`);
+    });
+  }, 5000);
+
+  setInterval(() => {
+    runSlaCheckAllProjects();
+  }, 4 * 60 * 60 * 1000);
 
   return httpServer;
 }

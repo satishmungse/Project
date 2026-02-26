@@ -2,15 +2,39 @@ import { useState } from "react";
 import { useAlerts, useResolveAlert } from "@/hooks/use-alerts";
 import { SeverityBadge } from "@/components/ui-badges";
 import { format } from "date-fns";
-import { AlertTriangle, CheckCircle2, Filter } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Filter, RefreshCw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { api } from "@shared/routes";
 
 export default function Alerts() {
   const { data: alerts, isLoading } = useAlerts();
   const { mutate: resolveAlert, isPending: isResolving } = useResolveAlert();
   const [filter, setFilter] = useState<"all" | "active" | "resolved">("active");
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const runSlaCheck = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/alerts/run-sla-check");
+      return res.json();
+    },
+    onSuccess: (data: { checkedProjects: number; alertsCreated: number }) => {
+      queryClient.invalidateQueries({ queryKey: [api.alerts.list.path] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+      toast({
+        title: "SLA Check Complete",
+        description: `Scanned ${data.checkedProjects} projects. ${data.alertsCreated > 0 ? `${data.alertsCreated} new alert(s) created.` : 'No new alerts.'}`,
+      });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to run SLA check", variant: "destructive" });
+    },
+  });
 
   const filtered = alerts?.filter(a => {
     if (filter === "active") return !a.isResolved;
@@ -26,10 +50,23 @@ export default function Alerts() {
           <p className="text-muted-foreground mt-1">Monitor SLA breaches and project risks.</p>
         </div>
 
-        <div className="bg-card p-1 rounded-xl border shadow-sm flex items-center">
-          <Button variant={filter === "all" ? "default" : "ghost"} size="sm" onClick={() => setFilter("all")} className="rounded-lg">All</Button>
-          <Button variant={filter === "active" ? "default" : "ghost"} size="sm" onClick={() => setFilter("active")} className="rounded-lg">Active</Button>
-          <Button variant={filter === "resolved" ? "default" : "ghost"} size="sm" onClick={() => setFilter("resolved")} className="rounded-lg">Resolved</Button>
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => runSlaCheck.mutate()}
+            disabled={runSlaCheck.isPending}
+            className="rounded-lg gap-2"
+            data-testid="button-run-sla-check"
+          >
+            <RefreshCw className={`w-4 h-4 ${runSlaCheck.isPending ? 'animate-spin' : ''}`} />
+            {runSlaCheck.isPending ? "Scanning..." : "Run SLA Check"}
+          </Button>
+          <div className="bg-card p-1 rounded-xl border shadow-sm flex items-center">
+            <Button variant={filter === "all" ? "default" : "ghost"} size="sm" onClick={() => setFilter("all")} className="rounded-lg" data-testid="button-filter-all">All</Button>
+            <Button variant={filter === "active" ? "default" : "ghost"} size="sm" onClick={() => setFilter("active")} className="rounded-lg" data-testid="button-filter-active">Active</Button>
+            <Button variant={filter === "resolved" ? "default" : "ghost"} size="sm" onClick={() => setFilter("resolved")} className="rounded-lg" data-testid="button-filter-resolved">Resolved</Button>
+          </div>
         </div>
       </div>
 
@@ -77,10 +114,30 @@ export default function Alerts() {
           {filtered?.length === 0 && (
             <div className="py-20 text-center text-muted-foreground bg-accent/20 rounded-3xl border border-dashed flex flex-col items-center">
               <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mb-4">
-                <Filter className="w-8 h-8 text-muted-foreground/50" />
+                {alerts?.length === 0 ? <ShieldCheck className="w-8 h-8 text-emerald-500" /> : <Filter className="w-8 h-8 text-muted-foreground/50" />}
               </div>
-              <p className="text-lg font-medium">No alerts found</p>
-              <p className="text-sm">Try changing your filter criteria.</p>
+              {alerts?.length === 0 ? (
+                <>
+                  <p className="text-lg font-medium text-foreground">No alerts yet</p>
+                  <p className="text-sm mt-1 max-w-md">Alerts are generated automatically when project stages approach or breach their SLA thresholds. Click "Run SLA Check" to scan all active projects now.</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => runSlaCheck.mutate()}
+                    disabled={runSlaCheck.isPending}
+                    className="mt-4 rounded-lg gap-2"
+                    data-testid="button-run-sla-check-empty"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${runSlaCheck.isPending ? 'animate-spin' : ''}`} />
+                    {runSlaCheck.isPending ? "Scanning..." : "Run SLA Check"}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="text-lg font-medium">No alerts match this filter</p>
+                  <p className="text-sm">Try changing your filter criteria.</p>
+                </>
+              )}
             </div>
           )}
         </div>
