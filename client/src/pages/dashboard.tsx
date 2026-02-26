@@ -249,7 +249,7 @@ function StakeholderDashboard({ projects, stakeholders, isLoading }: { projects:
                               p.ragStatus === 'Amber' ? 'bg-amber-500/15 text-amber-400' :
                               'bg-emerald-500/15 text-emerald-400'
                             }`}>
-                              {p.projectId}
+                              {p.projectId} — {p.name}
                             </span>
                           </Link>
                         ))}

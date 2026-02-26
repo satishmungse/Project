@@ -1332,7 +1332,14 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allSta
           {initialSubTasks.length === 0 && (
             <p className="text-sm text-muted-foreground text-center py-3 bg-muted/20 rounded-lg">No sub-tasks yet</p>
           )}
-          {initialSubTasks.map(task => (
+          {[...initialSubTasks].sort((a, b) => {
+            const aDate = a.actualStartDate || a.plannedStartDate || a.createdAt;
+            const bDate = b.actualStartDate || b.plannedStartDate || b.createdAt;
+            if (!aDate && !bDate) return 0;
+            if (!aDate) return 1;
+            if (!bDate) return -1;
+            return new Date(aDate).getTime() - new Date(bDate).getTime();
+          }).map(task => (
             <div key={task.id} className="flex items-center gap-3 p-3 bg-muted/20 rounded-lg text-sm" data-testid={`card-subtask-${task.id}`}>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -1341,11 +1348,15 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allSta
                   {task.assignee && <span className="text-xs text-muted-foreground">({task.assignee})</span>}
                 </div>
                 {task.description && <p className="text-xs text-muted-foreground mt-1">{task.description}</p>}
-                <div className="flex gap-4 mt-1 text-xs text-muted-foreground">
+                <div className="flex gap-4 mt-1 text-xs text-muted-foreground flex-wrap">
                   {task.estimatedCost && <span>Est: AED {Number(task.estimatedCost).toLocaleString()}</span>}
                   {task.actualCost && <span>Actual: AED {Number(task.actualCost).toLocaleString()}</span>}
-                  {task.plannedStartDate && <span>Start: {format(new Date(task.plannedStartDate), 'MMM dd')}</span>}
-                  {task.plannedEndDate && <span>End: {format(new Date(task.plannedEndDate), 'MMM dd')}</span>}
+                </div>
+                <div className="flex gap-4 mt-1 text-xs text-muted-foreground flex-wrap">
+                  {task.plannedStartDate && <span>Plan Start: {format(new Date(task.plannedStartDate), 'MMM dd, yyyy')}</span>}
+                  {task.plannedEndDate && <span>Plan End: {format(new Date(task.plannedEndDate), 'MMM dd, yyyy')}</span>}
+                  {task.actualStartDate && <span className="text-emerald-400">Actual Start: {format(new Date(task.actualStartDate), 'MMM dd, yyyy')}</span>}
+                  {task.actualEndDate && <span className="text-emerald-400">Actual End: {format(new Date(task.actualEndDate), 'MMM dd, yyyy')}</span>}
                 </div>
                 <InlineAttachments entityType="subtask" entityId={task.id} projectId={projectId} />
               </div>
@@ -2168,7 +2179,7 @@ function PenaltyLedgerSection({ projectId, penalties }: { projectId: number; pen
                   <td className="p-3 font-medium">{p.contractorName}</td>
                   <td className="p-3">AED {Number(p.contractValue).toLocaleString()}</td>
                   <td className="p-3"><Badge variant="outline" className="text-xs">{p.penaltyRuleType === 'per_day' ? 'Per Day' : p.penaltyRuleType === 'percent_per_week' ? '% / Week' : 'Milestone'}</Badge></td>
-                  <td className="p-3">{p.penaltyRate}</td>
+                  <td className="p-3">{p.penaltyRuleType === 'percent_per_week' || p.penaltyRuleType === 'percentage' ? `${Number(p.penaltyRate) * 100}%` : p.penaltyRate}</td>
                   <td className="p-3">{p.penaltyCap ? `AED ${Number(p.penaltyCap).toLocaleString()}` : '-'}</td>
                   <td className="p-3">{p.gracePeriodDays || 0}d</td>
                   <td className="p-3 font-bold text-red-600">AED {Number(p.accruedPenalty || 0).toLocaleString()}</td>

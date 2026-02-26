@@ -893,6 +893,42 @@ export async function registerRoutes(
     }
   });
 
+  async function syncStageDatesAndStatus(stageId: number) {
+    try {
+      const allSubTasks = await storage.getStageSubTasks(stageId);
+      if (allSubTasks.length === 0) return;
+
+      const updates: any = {};
+
+      const withActualStart = allSubTasks
+        .filter(t => t.actualStartDate)
+        .map(t => new Date(t.actualStartDate!).getTime());
+      if (withActualStart.length > 0) {
+        updates.actualStartDate = new Date(Math.min(...withActualStart));
+      }
+
+      const allCompleted = allSubTasks.every(t => t.status === 'Completed');
+      const anyInProgress = allSubTasks.some(t => t.status === 'In Progress');
+      const withActualEnd = allSubTasks
+        .filter(t => t.actualEndDate)
+        .map(t => new Date(t.actualEndDate!).getTime());
+
+      if (allCompleted && withActualEnd.length > 0) {
+        updates.actualEndDate = new Date(Math.max(...withActualEnd));
+        updates.status = 'Completed';
+      } else if (anyInProgress || withActualStart.length > 0) {
+        updates.status = 'In Progress';
+        updates.actualEndDate = null;
+      }
+
+      if (Object.keys(updates).length > 0) {
+        await storage.updateStage(stageId, updates);
+      }
+    } catch (err) {
+      console.error("Error syncing stage dates/status:", err);
+    }
+  }
+
   app.post("/api/stages/:stageId/subtasks", isAuthenticated, canEdit, async (req, res) => {
     try {
       const stageId = Number(req.params.stageId);
@@ -917,6 +953,7 @@ export async function registerRoutes(
       if (subTask.assignee) {
         await notifyAssignee(subTask.assignee, subTask.name, stageId, stage.projectId);
       }
+      await syncStageDatesAndStatus(stageId);
       res.status(201).json(subTask);
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -950,6 +987,9 @@ export async function registerRoutes(
         const stage = existing?.stageId ? await storage.getStage(existing.stageId) : null;
         await notifyAssignee(subTask.assignee, subTask.name, existing?.stageId || 0, stage?.projectId);
       }
+      if (existing?.stageId) {
+        await syncStageDatesAndStatus(existing.stageId);
+      }
       res.json(subTask);
     } catch (error) {
       console.error("Error updating sub-task:", error);
@@ -959,7 +999,12 @@ export async function registerRoutes(
 
   app.delete("/api/subtasks/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
+      const existing = await storage.getSubTask(Number(req.params.id));
+      const stageIdToSync = existing?.stageId;
       await storage.deleteSubTask(Number(req.params.id));
+      if (stageIdToSync) {
+        await syncStageDatesAndStatus(stageIdToSync);
+      }
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting sub-task:", error);
