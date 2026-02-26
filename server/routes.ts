@@ -950,14 +950,18 @@ export async function registerRoutes(
       }
 
       const allCompleted = allSubTasks.every(t => t.status === 'Completed');
-      const anyInProgress = allSubTasks.some(t => t.status === 'In Progress');
+      const anyInProgress = allSubTasks.some(t => t.status === 'In Progress' || t.status === 'Completed');
       const withActualEnd = allSubTasks
         .filter(t => t.actualEndDate)
         .map(t => new Date(t.actualEndDate!).getTime());
 
-      if (allCompleted && withActualEnd.length > 0) {
-        updates.actualEndDate = new Date(Math.max(...withActualEnd));
+      if (allCompleted) {
         updates.status = 'Completed';
+        if (withActualEnd.length > 0) {
+          updates.actualEndDate = new Date(Math.max(...withActualEnd));
+        } else {
+          updates.actualEndDate = new Date();
+        }
       } else if (anyInProgress || withActualStart.length > 0) {
         updates.status = 'In Progress';
         updates.actualEndDate = null;
@@ -1023,6 +1027,12 @@ export async function registerRoutes(
         if (body[f] === '' || body[f] === undefined) {
           body[f] = null;
         }
+      }
+      if (body.status === 'Completed' && !body.actualEndDate && existing?.status !== 'Completed') {
+        body.actualEndDate = new Date();
+      }
+      if (body.status === 'In Progress' && !body.actualStartDate && !existing?.actualStartDate) {
+        body.actualStartDate = new Date();
       }
       const subTask = await storage.updateSubTask(Number(req.params.id), body);
       if (subTask.assignee && subTask.assignee !== existing?.assignee) {
