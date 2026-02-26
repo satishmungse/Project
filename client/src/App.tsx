@@ -245,14 +245,14 @@ function AuthenticatedApp() {
       <div className="flex h-screen w-full bg-background overflow-hidden">
         <AppSidebar />
         <div className="flex flex-col flex-1 min-w-0">
-          <header className="h-16 flex items-center px-4 border-b border-border/50 bg-background/80 backdrop-blur-md z-10 sticky top-0">
-            <SidebarTrigger className="hover-elevate hover:bg-accent/50 p-2 rounded-lg" data-testid="button-sidebar-toggle" />
+          <header className="h-14 flex items-center px-4 border-b border-white/5 bg-background/90 backdrop-blur-md z-10 sticky top-0">
+            <SidebarTrigger className="hover:bg-white/5 p-2 rounded-lg text-muted-foreground hover:text-foreground transition-colors" data-testid="button-sidebar-toggle" />
             <div className="ml-auto flex items-center gap-2">
               <NotificationBell />
               <UserMenu />
             </div>
           </header>
-          <main className="flex-1 overflow-y-auto bg-background/50 scroll-smooth">
+          <main className="flex-1 overflow-y-auto scroll-smooth">
             <Router />
           </main>
         </div>

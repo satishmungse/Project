@@ -136,7 +136,12 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `client/src/components/app-sidebar.tsx` - Sidebar with role-based nav items + notification bell
 
 ## Design System
-- Sidebar: dark navy `--sidebar-background: 222 47% 14%`, active blue `--sidebar-accent: 213 94% 58%`
+- **Theme**: Dark-first design — all CSS variables in `:root` are dark theme values (no `.dark` class toggle needed)
+- **Colors**: Background `hsl(225 18% 10%)`, Card `hsl(225 18% 13%)`, Primary violet `hsl(258 60% 60%)`
+- **Fonts**: Figtree (body), Poppins (headings/display via `font-display`)
+- Sidebar: dark navy `--sidebar: 225 22% 8%`, active violet `--sidebar-accent: 258 45% 22%`
+- Nav icons use colorful per-item colors (violet, sky, emerald, amber, rose, teal, fuchsia, orange)
+- Badges use translucent colored backgrounds with matching text (e.g., `bg-emerald-500/20 text-emerald-400`)
 - Project ID format: `PRJ-YYYY-NNN` (auto-generated server-side)
 - Penalty ledger actions: accrue, certify, recover, waive (with reason + approver)
 - SLA thresholds: 70% (Medium/At Risk), 85% (High/SLA Warning), 100% (Critical/SLA Breach)

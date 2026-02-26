@@ -3,10 +3,10 @@ import { Badge } from "@/components/ui/badge";
 export function RagBadge({ status }: { status: string }) {
   const getStyle = () => {
     switch (status?.toLowerCase()) {
-      case "green": return "bg-emerald-500 text-white border-transparent";
-      case "amber": return "bg-amber-400 text-amber-900 border-transparent";
-      case "red": return "bg-rose-500 text-white border-transparent";
-      default: return "bg-slate-200 text-slate-700 border-transparent dark:bg-slate-700 dark:text-slate-300";
+      case "green": return "bg-emerald-500/20 text-emerald-400 border-emerald-500/30";
+      case "amber": return "bg-amber-500/20 text-amber-400 border-amber-500/30";
+      case "red": return "bg-rose-500/20 text-rose-400 border-rose-500/30";
+      default: return "bg-white/10 text-white/50 border-white/10";
     }
   };
 
@@ -20,12 +20,12 @@ export function RagBadge({ status }: { status: string }) {
 export function StatusBadge({ status }: { status: string }) {
   const getStyle = () => {
     switch (status?.toLowerCase()) {
-      case "completed": return "bg-emerald-500 text-white border-transparent";
-      case "in progress": return "bg-sky-500 text-white border-transparent";
-      case "delayed": return "bg-rose-500 text-white border-transparent";
-      case "on hold": return "bg-amber-400 text-amber-900 border-transparent";
-      case "cancelled": return "bg-slate-400 text-white border-transparent";
-      default: return "bg-slate-200 text-slate-700 border-transparent dark:bg-slate-700 dark:text-slate-300";
+      case "completed": return "bg-emerald-500/20 text-emerald-400 border-emerald-500/30";
+      case "in progress": return "bg-sky-500/20 text-sky-400 border-sky-500/30";
+      case "delayed": return "bg-rose-500/20 text-rose-400 border-rose-500/30";
+      case "on hold": return "bg-amber-500/20 text-amber-400 border-amber-500/30";
+      case "cancelled": return "bg-white/10 text-white/40 border-white/10";
+      default: return "bg-white/10 text-white/50 border-white/10";
     }
   };
 
@@ -39,11 +39,11 @@ export function StatusBadge({ status }: { status: string }) {
 export function SeverityBadge({ severity }: { severity: string }) {
   const getStyle = () => {
     switch (severity?.toLowerCase()) {
-      case "critical": case "sla breach": return "bg-rose-500 text-white border-transparent";
-      case "high": case "financial risk": return "bg-orange-500 text-white border-transparent";
-      case "medium": case "at risk": return "bg-amber-400 text-amber-900 border-transparent";
-      case "low": case "early warning": return "bg-sky-400 text-white border-transparent";
-      default: return "bg-slate-200 text-slate-700 border-transparent dark:bg-slate-700 dark:text-slate-300";
+      case "critical": case "sla breach": return "bg-rose-500/20 text-rose-400 border-rose-500/30";
+      case "high": case "financial risk": return "bg-orange-500/20 text-orange-400 border-orange-500/30";
+      case "medium": case "at risk": return "bg-amber-500/20 text-amber-400 border-amber-500/30";
+      case "low": case "early warning": return "bg-sky-500/20 text-sky-400 border-sky-500/30";
+      default: return "bg-white/10 text-white/50 border-white/10";
     }
   };
 
