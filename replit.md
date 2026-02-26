@@ -30,6 +30,13 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 16. **Activity Logs** - Full audit trail of all mutations
 17. **Comments** - Project-level commenting system
 18. **Stakeholder Gate** - Projects cannot be activated without at least 1 stakeholder assigned
+19. **Timeline / Gantt Chart** - Visual project timeline with stage bars, color coding by status, today marker, filters
+20. **Dashboard Filters** - Filter dashboard charts/tables by business unit, priority, status, RAG (KPI cards stay unfiltered)
+21. **Project Clone** - One-click clone of a project with its stages and stakeholder assignments
+22. **Auto-calculation** - Stage percentComplete auto-calculated from subtask completion, project percentComplete from stage averages
+23. **Subtask SLA Tracking** - Subtask-level SLA status (On Track, At Risk, Breached, Completed) based on working days elapsed
+24. **Escalation Workflow** - SLA notifications escalated to stakeholders based on their configured escalation level
+25. **Project Change Log** - Field-level change tracking on project updates with activity timeline in project details
 
 ## Access Control Roles
 - **admin** - Full access: manage users, assign roles, delete projects/stakeholders, manage templates
@@ -84,6 +91,8 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `/api/admin/users/:id/role` - Admin: assign role
 - `/api/admin/users/:id/reset-password` - Admin: reset user password (POST: { newPassword })
 - `/api/projects/import` - Bulk import projects from CSV/JSON (POST: { projects: [...] })
+- `/api/projects/:id/clone` - Clone project with stages and stakeholders (POST)
+- `/api/projects/:projectId/activity-logs` - Project-level activity logs (GET)
 - `/api/activity-logs` - Activity log listing with filters
 - `/api/projects/:projectId/comments` - Comment CRUD
 - `/api/projects/:projectId/attachments` - Project file attachments (GET/POST)
@@ -128,7 +137,8 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `client/src/pages/my-work.tsx` - My Work / Home screen
 - `client/src/pages/dashboard.tsx` - Executive dashboard
 - `client/src/pages/projects/index.tsx` - Project list with Grid/Kanban views
-- `client/src/pages/projects/details.tsx` - Project detail with tabs (Overview, Stakeholders, Stages, Risks, Penalties, Financial, Alerts, Comments)
+- `client/src/pages/timeline.tsx` - Gantt chart / timeline view with project stages, color coding, today marker
+- `client/src/pages/projects/details.tsx` - Project detail with tabs (Overview, Stakeholders, Stages, Risks, Penalties, Financial, Alerts, Comments, Activity)
 - `client/src/pages/stakeholders.tsx` - Stakeholder management
 - `client/src/pages/alerts.tsx` - Alert management
 - `client/src/pages/reports.tsx` - Reports (SLA Compliance, Financial Summary, Stakeholder Performance)

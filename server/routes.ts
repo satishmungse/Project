@@ -5,12 +5,12 @@ import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integra
 import { api } from "@shared/routes";
 import { z } from "zod";
 import type { AppRole } from "@shared/schema";
-import { runSlaCheck } from "./sla-engine";
+import { runSlaCheck, updateSubtaskSlaStatuses } from "./sla-engine";
 import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis, generateMonthlyReport, parseActionFromText } from "./ai-service";
 import { users } from "@shared/models/auth";
 import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments } from "@shared/schema";
 import { db } from "./db";
-import { eq } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import multer from "multer";
 import path from "path";
@@ -197,8 +197,11 @@ export async function registerRoutes(
         const allProjects = await storage.getProjects();
         const year = new Date().getFullYear();
         const yearProjects = allProjects.filter(p => p.projectId.includes(`PRJ-${year}`));
-        const nextNum = yearProjects.length + 1;
-        input.projectId = `PRJ-${year}-${String(nextNum).padStart(3, '0')}`;
+        const maxNum = yearProjects.reduce((max, p) => {
+          const match = p.projectId.match(/PRJ-\d+-(\d+)/);
+          return match ? Math.max(max, parseInt(match[1], 10)) : max;
+        }, 0);
+        input.projectId = `PRJ-${year}-${String(maxNum + 1).padStart(3, '0')}`;
       }
       const { userId, userName } = getUserInfo(req);
       const templateId = req.body.templateId ? Number(req.body.templateId) : null;
@@ -262,6 +265,38 @@ export async function registerRoutes(
       const existingProject = await storage.getProject(projectId);
       const project = await storage.updateProject(projectId, input);
       const { userId, userName } = getUserInfo(req);
+
+      if (existingProject) {
+        const trackFields: { key: string; label: string }[] = [
+          { key: "name", label: "Name" },
+          { key: "status", label: "Status" },
+          { key: "ragStatus", label: "RAG Status" },
+          { key: "priority", label: "Priority" },
+          { key: "approvedBudget", label: "Approved Budget" },
+          { key: "percentComplete", label: "Percent Complete" },
+          { key: "sponsor", label: "Sponsor" },
+          { key: "pmoOwner", label: "PMO Owner" },
+          { key: "businessUnit", label: "Business Unit" },
+          { key: "projectType", label: "Project Type" },
+          { key: "description", label: "Description" },
+          { key: "location", label: "Location" },
+        ];
+        for (const field of trackFields) {
+          const oldVal = (existingProject as any)[field.key];
+          const newVal = (input as any)[field.key];
+          if (newVal !== undefined && String(newVal ?? "") !== String(oldVal ?? "")) {
+            await storage.createActivityLog({
+              userId,
+              userName,
+              action: "field_change",
+              entityType: "project",
+              entityId: project.id,
+              details: `${field.label} changed from '${oldVal ?? ""}' to '${newVal ?? ""}'`,
+            });
+          }
+        }
+      }
+
       await storage.createActivityLog({ userId, userName, action: "update", entityType: "project", entityId: project.id, details: `Updated project "${project.name}"` });
 
       if (input.status && existingProject && input.status !== existingProject.status) {
@@ -942,6 +977,9 @@ export async function registerRoutes(
 
       const updates: any = {};
 
+      const completedCount = allSubTasks.filter(t => t.status === 'Completed').length;
+      updates.percentComplete = Math.round((completedCount / allSubTasks.length) * 100);
+
       const withActualStart = allSubTasks
         .filter(t => t.actualStartDate)
         .map(t => new Date(t.actualStartDate!).getTime());
@@ -969,6 +1007,19 @@ export async function registerRoutes(
 
       if (Object.keys(updates).length > 0) {
         await storage.updateStage(stageId, updates);
+      }
+
+      await updateSubtaskSlaStatuses(stageId, storage);
+
+      const stageRecord = await storage.getStage(stageId);
+      if (stageRecord?.projectId) {
+        const projectStages = await storage.getProjectStages(stageRecord.projectId);
+        if (projectStages.length > 0) {
+          const avgPercent = Math.round(
+            projectStages.reduce((sum, s) => sum + (s.percentComplete || 0), 0) / projectStages.length
+          );
+          await db.update(projects).set({ percentComplete: avgPercent, updatedAt: new Date() }).where(eq(projects.id, stageRecord.projectId));
+        }
       }
     } catch (err) {
       console.error("Error syncing stage dates/status:", err);
@@ -1309,6 +1360,108 @@ export async function registerRoutes(
     } catch (error: any) {
       console.error("Reset data error:", error);
       res.status(500).json({ message: error.message || "Failed to reset data" });
+    }
+  });
+
+  app.post("/api/projects/:id/clone", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      const sourceId = Number(req.params.id);
+      const source = await storage.getProject(sourceId);
+      if (!source) return res.status(404).json({ message: "Project not found" });
+
+      const allProjects = await storage.getProjects();
+      const year = new Date().getFullYear();
+      const yearProjects = allProjects.filter(p => p.projectId.includes(`PRJ-${year}`));
+      const maxNum = yearProjects.reduce((max, p) => {
+        const match = p.projectId.match(/PRJ-\d+-(\d+)/);
+        return match ? Math.max(max, parseInt(match[1], 10)) : max;
+      }, 0);
+      const newProjectId = `PRJ-${year}-${String(maxNum + 1).padStart(3, '0')}`;
+
+      const { userId, userName } = getUserInfo(req);
+      const newProject = await storage.createProject({
+        projectId: newProjectId,
+        name: `Copy of ${source.name}`,
+        businessUnit: source.businessUnit,
+        projectType: source.projectType,
+        priority: source.priority,
+        sponsor: source.sponsor,
+        pmoOwner: source.pmoOwner,
+        location: source.location,
+        targetGoLiveDate: source.targetGoLiveDate,
+        plannedStartDate: source.plannedStartDate,
+        plannedEndDate: source.plannedEndDate,
+        actualStartDate: null,
+        actualEndDate: null,
+        approvedBudget: source.approvedBudget,
+        actualCost: "0",
+        percentComplete: 0,
+        status: "Pending",
+        ragStatus: "Green",
+        description: source.description,
+        createdBy: userId,
+      } as any);
+
+      if (source.stages && source.stages.length > 0) {
+        for (const stage of source.stages) {
+          await storage.createStage(newProject.id, {
+            name: stage.name,
+            sequence: stage.sequence,
+            ownerId: stage.ownerId,
+            slaWorkingDays: stage.slaWorkingDays,
+            plannedStartDate: stage.plannedStartDate,
+            plannedEndDate: stage.plannedEndDate,
+            actualStartDate: null,
+            actualEndDate: null,
+            status: "Pending",
+            percentComplete: 0,
+            delayDays: 0,
+            delayReason: null,
+            responsibleParty: stage.responsibleParty,
+          } as any);
+        }
+      }
+
+      if (source.stakeholders && source.stakeholders.length > 0) {
+        for (const ps of source.stakeholders) {
+          await storage.addProjectStakeholder(newProject.id, {
+            stakeholderId: ps.stakeholderId,
+            responsibility: ps.responsibility,
+            slaWorkingDays: ps.slaWorkingDays,
+            escalationLevel: ps.escalationLevel,
+          } as any);
+        }
+      }
+
+      await storage.createActivityLog({
+        userId,
+        userName,
+        action: "clone",
+        entityType: "project",
+        entityId: newProject.id,
+        details: `Cloned from project "${source.name}" (${source.projectId})`,
+      });
+
+      const fullProject = await storage.getProject(newProject.id);
+      res.status(201).json(fullProject);
+    } catch (err) {
+      console.error("Error cloning project:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/projects/:projectId/activity-logs", isAuthenticated, async (req: any, res) => {
+    try {
+      const projectId = Number(req.params.projectId);
+      const allLogs = await db
+        .select()
+        .from(activityLogs)
+        .where(and(eq(activityLogs.entityType, "project"), eq(activityLogs.entityId, projectId)))
+        .orderBy(desc(activityLogs.createdAt));
+      res.json(allLogs);
+    } catch (error) {
+      console.error("Error fetching project activity logs:", error);
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 

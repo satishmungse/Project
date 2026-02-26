@@ -26,6 +26,7 @@ import Alerts from "@/pages/alerts";
 import Admin from "@/pages/admin";
 import Reports from "@/pages/reports";
 import AIInsights from "@/pages/ai-insights";
+import Timeline from "@/pages/timeline";
 
 function Router() {
   return (
@@ -37,6 +38,7 @@ function Router() {
       <Route path="/stakeholders" component={Stakeholders}/>
       <Route path="/alerts" component={Alerts}/>
       <Route path="/reports" component={Reports}/>
+      <Route path="/timeline" component={Timeline}/>
       <Route path="/ai-insights" component={AIInsights}/>
       <Route path="/admin" component={Admin}/>
       <Route component={NotFound} />

@@ -1,4 +1,4 @@
-import { Briefcase, FolderKanban, LayoutDashboard, Users, AlertTriangle, ShieldCheck, BarChart3, LogOut, Bell, CheckCheck, Sparkles, Home } from "lucide-react";
+import { Briefcase, FolderKanban, LayoutDashboard, Users, AlertTriangle, ShieldCheck, BarChart3, LogOut, Bell, CheckCheck, Sparkles, Home, GanttChart } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -31,6 +31,7 @@ const NAV_ICON_COLORS: Record<string, string> = {
   "Stakeholders": "text-amber-400",
   "Alerts": "text-rose-400",
   "Reports": "text-teal-400",
+  "Timeline": "text-cyan-400",
   "AI Insights": "text-fuchsia-400",
   "Admin Panel": "text-orange-400",
 };
@@ -42,6 +43,7 @@ const mainNav = [
   { title: "Stakeholders", url: "/stakeholders", icon: Users },
   { title: "Alerts", url: "/alerts", icon: AlertTriangle },
   { title: "Reports", url: "/reports", icon: BarChart3 },
+  { title: "Timeline", url: "/timeline", icon: GanttChart },
   { title: "AI Insights", url: "/ai-insights", icon: Sparkles },
 ];
 

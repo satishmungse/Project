@@ -1,3 +1,4 @@
+import { useState, useMemo } from "react";
 import { useDashboardStats } from "@/hooks/use-dashboard";
 import { useProjects } from "@/hooks/use-projects";
 import { useStakeholders } from "@/hooks/use-stakeholders";
@@ -5,8 +6,10 @@ import { RagBadge, StatusBadge } from "@/components/ui-badges";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertTriangle, Briefcase, Activity, Wallet, Clock, Users, ChevronRight, Building2, Banknote } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertTriangle, Briefcase, Activity, Wallet, Clock, Users, ChevronRight, Building2, Banknote, Filter, X } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { Link } from "wouter";
 import { format } from "date-fns";
@@ -303,6 +306,59 @@ export default function Dashboard() {
   const { data: projects, isLoading: projectsLoading } = useProjects();
   const { data: stakeholders, isLoading: stakeholdersLoading } = useStakeholders();
 
+  const [businessUnitFilter, setBusinessUnitFilter] = useState<string>("");
+  const [priorityFilter, setPriorityFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [ragFilter, setRagFilter] = useState<string>("");
+
+  const businessUnits = useMemo(() => {
+    if (!projects) return [];
+    const units = new Set(projects.map((p: ProjectWithDetails) => p.businessUnit).filter(Boolean));
+    return Array.from(units).sort();
+  }, [projects]);
+
+  const hasActiveFilters = businessUnitFilter || priorityFilter || statusFilter || ragFilter;
+
+  const clearFilters = () => {
+    setBusinessUnitFilter("");
+    setPriorityFilter("");
+    setStatusFilter("");
+    setRagFilter("");
+  };
+
+  const filteredProjects = useMemo(() => {
+    if (!projects) return [];
+    return projects.filter((p: ProjectWithDetails) => {
+      if (businessUnitFilter && p.businessUnit !== businessUnitFilter) return false;
+      if (priorityFilter && p.priority !== priorityFilter) return false;
+      if (statusFilter && p.status !== statusFilter) return false;
+      if (ragFilter && p.ragStatus !== ragFilter) return false;
+      return true;
+    });
+  }, [projects, businessUnitFilter, priorityFilter, statusFilter, ragFilter]);
+
+  const ragData = useMemo(() => {
+    const green = filteredProjects.filter((p) => p.ragStatus === "Green").length;
+    const amber = filteredProjects.filter((p) => p.ragStatus === "Amber").length;
+    const red = filteredProjects.filter((p) => p.ragStatus === "Red").length;
+    return [
+      { name: "Green", value: green, color: "hsl(154, 64%, 45%)" },
+      { name: "Amber", value: amber, color: "hsl(38, 92%, 55%)" },
+      { name: "Red", value: red, color: "hsl(0, 72%, 55%)" },
+    ];
+  }, [filteredProjects]);
+
+  const statusData = useMemo(() => {
+    const active = filteredProjects.filter((p) => p.status === "In Progress").length;
+    const delayed = filteredProjects.filter((p) => ((p as any).stages || []).some((s: any) => (s.delayDays || 0) > 0)).length;
+    const pending = filteredProjects.length - active - delayed;
+    return [
+      { name: "Active", value: active },
+      { name: "Delayed", value: delayed },
+      { name: "Pending", value: Math.max(0, pending) },
+    ];
+  }, [filteredProjects]);
+
   if (isLoading) {
     return (
       <div className="p-8 space-y-6">
@@ -317,18 +373,6 @@ export default function Dashboard() {
       </div>
     );
   }
-
-  const ragData = [
-    { name: "Green", value: stats?.greenProjects || 0, color: "hsl(154, 64%, 45%)" },
-    { name: "Amber", value: stats?.amberProjects || 0, color: "hsl(38, 92%, 55%)" },
-    { name: "Red", value: stats?.redProjects || 0, color: "hsl(0, 72%, 55%)" },
-  ];
-
-  const statusData = [
-    { name: "Active", value: stats?.activeProjects || 0 },
-    { name: "Delayed", value: stats?.delayedProjects || 0 },
-    { name: "Pending", value: (stats?.totalProjects || 0) - ((stats?.activeProjects || 0) + (stats?.delayedProjects || 0)) },
-  ];
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
@@ -377,6 +421,71 @@ export default function Dashboard() {
           data-testid="stat-penalties-recovered"
         />
       </div>
+
+      <Card className="rounded-xl border border-border bg-card shadow-sm" data-testid="filter-bar">
+        <CardContent className="p-3">
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <Filter className="w-3.5 h-3.5" />
+              <span className="text-xs font-medium">Filters</span>
+            </div>
+            <Select value={businessUnitFilter} onValueChange={setBusinessUnitFilter}>
+              <SelectTrigger className="w-[160px] text-xs" data-testid="filter-business-unit">
+                <SelectValue placeholder="Business Unit" />
+              </SelectTrigger>
+              <SelectContent>
+                {businessUnits.map((unit) => (
+                  <SelectItem key={unit} value={unit}>{unit}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+              <SelectTrigger className="w-[130px] text-xs" data-testid="filter-priority">
+                <SelectValue placeholder="Priority" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Critical">Critical</SelectItem>
+                <SelectItem value="High">High</SelectItem>
+                <SelectItem value="Medium">Medium</SelectItem>
+                <SelectItem value="Low">Low</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-[140px] text-xs" data-testid="filter-status">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Pending">Pending</SelectItem>
+                <SelectItem value="In Progress">In Progress</SelectItem>
+                <SelectItem value="On Hold">On Hold</SelectItem>
+                <SelectItem value="Completed">Completed</SelectItem>
+                <SelectItem value="Cancelled">Cancelled</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={ragFilter} onValueChange={setRagFilter}>
+              <SelectTrigger className="w-[120px] text-xs" data-testid="filter-rag">
+                <SelectValue placeholder="RAG" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Red">Red</SelectItem>
+                <SelectItem value="Amber">Amber</SelectItem>
+                <SelectItem value="Green">Green</SelectItem>
+              </SelectContent>
+            </Select>
+            {hasActiveFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters} data-testid="button-clear-filters">
+                <X className="w-3.5 h-3.5 mr-1" />
+                Clear
+              </Button>
+            )}
+            {hasActiveFilters && (
+              <span className="text-xs text-muted-foreground ml-auto">
+                Showing {filteredProjects.length} of {projects?.length || 0} projects
+              </span>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="rounded-xl border border-border bg-card shadow-sm overflow-visible">
@@ -436,7 +545,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {projects && projects.length > 0 && (
+      {filteredProjects.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Card className="rounded-xl border border-border bg-card shadow-sm">
             <CardHeader className="pb-3">
@@ -448,7 +557,7 @@ export default function Dashboard() {
             <CardContent>
               {(() => {
                 const now = new Date();
-                const atRisk = (projects || []).filter((p: ProjectWithDetails) => {
+                const atRisk = filteredProjects.filter((p: ProjectWithDetails) => {
                   if (p.status === 'Completed' || p.status === 'Cancelled') return false;
                   const totalDelay = (p.stages || []).reduce((s: number, st: any) => s + (st.delayDays || 0), 0);
                   return totalDelay > 0;
@@ -498,7 +607,7 @@ export default function Dashboard() {
             <CardContent>
               {(() => {
                 const stakeholderDelays: Record<string, { name: string; role: string; totalDelay: number; stageCount: number }> = {};
-                (projects || []).forEach((p: ProjectWithDetails) => {
+                filteredProjects.forEach((p: ProjectWithDetails) => {
                   (p.stages || []).forEach((s: any) => {
                     if (s.owner && (s.delayDays || 0) > 0) {
                       const key = s.owner.id;
@@ -549,10 +658,10 @@ export default function Dashboard() {
         </TabsList>
 
         <TabsContent value="projects" className="mt-4">
-          <ProjectDashboard projects={projects || []} isLoading={projectsLoading} />
+          <ProjectDashboard projects={filteredProjects} isLoading={projectsLoading} />
         </TabsContent>
         <TabsContent value="stakeholders" className="mt-4">
-          <StakeholderDashboard projects={projects || []} stakeholders={stakeholders || []} isLoading={stakeholdersLoading || projectsLoading} />
+          <StakeholderDashboard projects={filteredProjects} stakeholders={stakeholders || []} isLoading={stakeholdersLoading || projectsLoading} />
         </TabsContent>
       </Tabs>
     </div>

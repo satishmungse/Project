@@ -1,5 +1,8 @@
 import type { Stage } from "@shared/schema";
+import { subTasks } from "@shared/schema";
 import type { IStorage } from "./storage";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
 
 function countWorkingDays(start: Date, end: Date): number {
   let count = 0;
@@ -72,9 +75,9 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
     results.push(result);
 
     const thresholds = [
-      { pct: 100, type: "SLA Breach" as const, severity: "Critical" as const, msg: `Stage "${stage.name}" has breached SLA (${result.percentConsumed}% consumed)` },
-      { pct: 85, type: "SLA Warning" as const, severity: "High" as const, msg: `Stage "${stage.name}" at 85% SLA consumption (${result.percentConsumed}% consumed)` },
-      { pct: 70, type: "At Risk" as const, severity: "Medium" as const, msg: `Stage "${stage.name}" at 70% SLA consumption (${result.percentConsumed}% consumed)` },
+      { pct: 100, type: "SLA Breach" as const, severity: "Critical" as const, escalationLevels: [3, 4], msg: `Stage "${stage.name}" has breached SLA (${result.percentConsumed}% consumed)` },
+      { pct: 85, type: "SLA Warning" as const, severity: "High" as const, escalationLevels: [2], msg: `Stage "${stage.name}" at 85% SLA consumption (${result.percentConsumed}% consumed)` },
+      { pct: 70, type: "At Risk" as const, severity: "Medium" as const, escalationLevels: [1], msg: `Stage "${stage.name}" at 70% SLA consumption (${result.percentConsumed}% consumed)` },
     ];
 
     for (const threshold of thresholds) {
@@ -92,6 +95,8 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
             isResolved: false,
           });
 
+          const notifiedUserIds = new Set<string>();
+
           const ownerName = (stage as any).owner?.name;
           if (ownerName) {
             const matchedUser = allUsers.find(u => {
@@ -99,6 +104,7 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
               return fullName.toLowerCase() === ownerName.toLowerCase();
             });
             if (matchedUser) {
+              notifiedUserIds.add(matchedUser.id);
               await storage.createNotification({
                 userId: matchedUser.id,
                 type: threshold.type,
@@ -115,36 +121,22 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
               const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
               return fullName.toLowerCase() === pmoOwnerName.toLowerCase();
             });
-            if (pmoUser) {
-              const alreadyNotified = ownerName && allUsers.find(u => {
-                const fn = [u.firstName, u.lastName].filter(Boolean).join(" ");
-                return fn.toLowerCase() === ownerName.toLowerCase();
-              })?.id === pmoUser.id;
-
-              if (!alreadyNotified) {
-                await storage.createNotification({
-                  userId: pmoUser.id,
-                  type: threshold.type,
-                  title: `${threshold.severity} - ${threshold.type}`,
-                  message: `${threshold.msg} on project "${project.name}"`,
-                  link: `/projects/${projectId}`,
-                });
-              }
+            if (pmoUser && !notifiedUserIds.has(pmoUser.id)) {
+              notifiedUserIds.add(pmoUser.id);
+              await storage.createNotification({
+                userId: pmoUser.id,
+                type: threshold.type,
+                title: `${threshold.severity} - ${threshold.type}`,
+                message: `${threshold.msg} on project "${project.name}"`,
+                link: `/projects/${projectId}`,
+              });
             }
           }
 
           const admins = allUsers.filter(u => u.role === "admin");
           for (const admin of admins) {
-            const ownerUserId = ownerName ? allUsers.find(u => {
-              const fn = [u.firstName, u.lastName].filter(Boolean).join(" ");
-              return fn.toLowerCase() === ownerName.toLowerCase();
-            })?.id : null;
-            const pmoUserId = pmoOwnerName ? allUsers.find(u => {
-              const fn = [u.firstName, u.lastName].filter(Boolean).join(" ");
-              return fn.toLowerCase() === pmoOwnerName.toLowerCase();
-            })?.id : null;
-
-            if (admin.id !== ownerUserId && admin.id !== pmoUserId) {
+            if (!notifiedUserIds.has(admin.id)) {
+              notifiedUserIds.add(admin.id);
               await storage.createNotification({
                 userId: admin.id,
                 type: threshold.type,
@@ -154,11 +146,80 @@ export async function runSlaCheck(projectId: number, storage: IStorage): Promise
               });
             }
           }
+
+          if (project.stakeholders && project.stakeholders.length > 0) {
+            for (const ps of project.stakeholders) {
+              const stakeholderLevel = ps.escalationLevel ?? 1;
+              if (threshold.escalationLevels.includes(stakeholderLevel)) {
+                const stakeholderName = ps.stakeholder?.name;
+                if (!stakeholderName) continue;
+
+                const matchedUser = allUsers.find(u => {
+                  const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
+                  return fullName.toLowerCase() === stakeholderName.toLowerCase();
+                });
+
+                if (matchedUser && !notifiedUserIds.has(matchedUser.id)) {
+                  notifiedUserIds.add(matchedUser.id);
+                  await storage.createNotification({
+                    userId: matchedUser.id,
+                    type: threshold.type,
+                    title: `Escalation Level ${stakeholderLevel} - ${threshold.type}`,
+                    message: `${threshold.msg} on project "${project.name}" (Escalated to ${ps.responsibility})`,
+                    link: `/projects/${projectId}`,
+                  });
+                }
+              }
+            }
+          }
         }
         break;
       }
     }
   }
 
+  for (const stage of project.stages) {
+    await updateSubtaskSlaStatuses(stage.id, storage);
+  }
+
   return results;
+}
+
+export async function updateSubtaskSlaStatuses(stageId: number, storage: IStorage): Promise<void> {
+  try {
+    const allSubTasks = await storage.getStageSubTasks(stageId);
+    if (allSubTasks.length === 0) return;
+
+    for (const subtask of allSubTasks) {
+      if (subtask.status === "Completed") {
+        if (subtask.slaStatus !== "Completed") {
+          await db.update(subTasks).set({ slaStatus: "Completed" }).where(eq(subTasks.id, subtask.id));
+        }
+        continue;
+      }
+
+      if (!subtask.slaWorkingDays || subtask.slaWorkingDays <= 0) continue;
+
+      const startDate = subtask.actualStartDate || subtask.plannedStartDate;
+      if (!startDate) continue;
+
+      const elapsed = countWorkingDays(new Date(startDate), new Date());
+      const percentConsumed = (elapsed / subtask.slaWorkingDays) * 100;
+
+      let slaStatus: string;
+      if (percentConsumed >= 100) {
+        slaStatus = "Breached";
+      } else if (percentConsumed >= 70) {
+        slaStatus = "At Risk";
+      } else {
+        slaStatus = "On Track";
+      }
+
+      if (subtask.slaStatus !== slaStatus) {
+        await db.update(subTasks).set({ slaStatus }).where(eq(subTasks.id, subtask.id));
+      }
+    }
+  } catch (err) {
+    console.error("Error updating subtask SLA statuses:", err);
+  }
 }

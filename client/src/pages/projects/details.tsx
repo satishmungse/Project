@@ -6,13 +6,13 @@ import { useCreateStage, useUpdateStage } from "@/hooks/use-stages";
 import { useCreateFinancialImpact } from "@/hooks/use-financial";
 import { useAuth } from "@/hooks/use-auth";
 import { RagBadge, StatusBadge, SeverityBadge, PriorityBadge } from "@/components/ui-badges";
-import { format } from "date-fns";
+import { format, formatDistanceToNow, isToday, isYesterday } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send, ShieldAlert, ListChecks, ChevronDown, ChevronRight, Upload, Download, Paperclip, File } from "lucide-react";
+import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send, ShieldAlert, ListChecks, ChevronDown, ChevronRight, Upload, Download, Paperclip, File, Copy, History } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import type { Comment, SubTask, ProjectRisk, ContractorPenalty, ProjectCost, ProjectAttachment } from "@shared/schema";
+import type { Comment, SubTask, ProjectRisk, ContractorPenalty, ProjectCost, ProjectAttachment, ActivityLog } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -452,6 +452,22 @@ export default function ProjectDetails() {
   const { mutate: createStage, isPending: isCreatingStage } = useCreateStage();
   const { mutate: updateStage, isPending: isUpdatingStage } = useUpdateStage();
   const { mutate: createFinancialImpact, isPending: isCreatingImpact } = useCreateFinancialImpact();
+  const queryClient = useQueryClient();
+
+  const cloneProjectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/projects/${id}/clone`);
+      return res.json();
+    },
+    onSuccess: (newProject: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({ title: "Project cloned successfully" });
+      setLocation(`/projects/${newProject.id}`);
+    },
+    onError: (err: Error) => {
+      toast({ title: "Clone failed", description: err.message, variant: "destructive" });
+    },
+  });
 
   if (isLoading) return <div className="p-8"><Skeleton className="h-[400px] w-full rounded-2xl" /></div>;
   if (!project) return <div className="p-8 text-center text-muted-foreground">Project not found</div>;
@@ -465,6 +481,14 @@ export default function ProjectDetails() {
           <ArrowLeft className="w-4 h-4 mr-2" /> Back to Projects
         </Link>
         <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" data-testid="button-clone-project" disabled={cloneProjectMutation.isPending}
+            onClick={() => {
+              if (confirm("Clone this project? A copy will be created with all stages and stakeholders.")) {
+                cloneProjectMutation.mutate();
+              }
+            }}>
+            <Copy className="w-4 h-4 mr-2" /> {cloneProjectMutation.isPending ? "Cloning..." : "Clone"}
+          </Button>
           <Button variant="outline" size="sm" data-testid="button-edit-project" onClick={() => setEditOpen(true)}>
             <Pencil className="w-4 h-4 mr-2" /> Edit Project
           </Button>
@@ -517,7 +541,7 @@ export default function ProjectDetails() {
 
       <Tabs defaultValue="overview" className="w-full">
         <TabsList className="bg-card border shadow-sm p-1 rounded-xl w-full flex overflow-x-auto justify-start h-auto">
-          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Costs", "Attachments", "Alerts", "Comments"].map(tab => (
+          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Costs", "Attachments", "Alerts", "Comments", "Activity"].map(tab => (
             <TabsTrigger
               key={tab}
               value={tab.toLowerCase().replace(/ & /g, '-').replace(/ /g, '-')}
@@ -885,6 +909,10 @@ export default function ProjectDetails() {
 
         <TabsContent value="comments" className="mt-6">
           <CommentsSection projectId={id} />
+        </TabsContent>
+
+        <TabsContent value="activity" className="mt-6">
+          <ActivitySection projectId={id} />
         </TabsContent>
       </Tabs>
 
@@ -2383,6 +2411,121 @@ function AttachmentsSection({ projectId }: { projectId: number }) {
       </Card>
 
       <p className="text-xs text-muted-foreground">Maximum file size: 25 MB. Supported: PDF, documents, spreadsheets, images, and more.</p>
+    </div>
+  );
+}
+
+function ActivitySection({ projectId }: { projectId: number }) {
+  const { data: logs, isLoading } = useQuery<ActivityLog[]>({
+    queryKey: ['/api/projects', projectId, 'activity-logs'],
+  });
+
+  const getActionIcon = (action: string) => {
+    switch (action) {
+      case "create": return <Plus className="w-4 h-4" />;
+      case "update": return <Pencil className="w-4 h-4" />;
+      case "delete": return <Trash2 className="w-4 h-4" />;
+      case "field_change": return <FileText className="w-4 h-4" />;
+      case "clone": return <Copy className="w-4 h-4" />;
+      default: return <Clock className="w-4 h-4" />;
+    }
+  };
+
+  const getActionColor = (action: string) => {
+    switch (action) {
+      case "create": return "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400";
+      case "delete": return "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400";
+      case "field_change": return "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400";
+      case "clone": return "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400";
+      default: return "bg-muted text-muted-foreground";
+    }
+  };
+
+  const groupByDate = (entries: ActivityLog[]) => {
+    const groups: { label: string; items: ActivityLog[] }[] = [];
+    const todayItems: ActivityLog[] = [];
+    const yesterdayItems: ActivityLog[] = [];
+    const olderItems: ActivityLog[] = [];
+
+    for (const entry of entries) {
+      const date = new Date(entry.createdAt!);
+      if (isToday(date)) todayItems.push(entry);
+      else if (isYesterday(date)) yesterdayItems.push(entry);
+      else olderItems.push(entry);
+    }
+
+    if (todayItems.length > 0) groups.push({ label: "Today", items: todayItems });
+    if (yesterdayItems.length > 0) groups.push({ label: "Yesterday", items: yesterdayItems });
+    if (olderItems.length > 0) groups.push({ label: "Older", items: olderItems });
+
+    return groups;
+  };
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <h2 className="text-lg font-bold">Activity Log</h2>
+        <div className="space-y-3">
+          {[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-16 w-full" />)}
+        </div>
+      </div>
+    );
+  }
+
+  if (!logs || logs.length === 0) {
+    return (
+      <div className="space-y-4">
+        <h2 className="text-lg font-bold">Activity Log</h2>
+        <Card className="rounded-2xl shadow-sm border">
+          <CardContent className="p-12 text-center text-muted-foreground">
+            <History className="w-10 h-10 mx-auto mb-3 opacity-30" />
+            <p className="font-medium" data-testid="text-no-activity">No activity recorded yet</p>
+            <p className="text-sm mt-1">Changes to this project will appear here.</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const groups = groupByDate(logs);
+
+  return (
+    <div className="space-y-4">
+      <h2 className="text-lg font-bold">Activity Log</h2>
+      <div className="space-y-6">
+        {groups.map(group => (
+          <div key={group.label}>
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3" data-testid={`text-activity-group-${group.label.toLowerCase()}`}>{group.label}</p>
+            <div className="relative pl-6 border-l-2 border-muted space-y-4">
+              {group.items.map(entry => (
+                <div key={entry.id} className="relative" data-testid={`activity-entry-${entry.id}`}>
+                  <div className={`absolute -left-[calc(0.75rem+1px)] top-1 w-6 h-6 rounded-full flex items-center justify-center ${getActionColor(entry.action)}`}>
+                    {getActionIcon(entry.action)}
+                  </div>
+                  <div className="bg-card rounded-xl border p-4 ml-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <Avatar className="w-6 h-6">
+                          <AvatarFallback className="text-xs">
+                            {(entry.userName || "U").charAt(0).toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="text-sm font-medium text-foreground" data-testid={`text-activity-user-${entry.id}`}>{entry.userName || "System"}</span>
+                      </div>
+                      <span className="text-xs text-muted-foreground" data-testid={`text-activity-time-${entry.id}`}>
+                        {formatDistanceToNow(new Date(entry.createdAt!), { addSuffix: true })}
+                      </span>
+                    </div>
+                    <p className="text-sm text-muted-foreground mt-1" data-testid={`text-activity-details-${entry.id}`}>
+                      {entry.details}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
