@@ -4,7 +4,6 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sparkles, X, Send, Loader2, MessageCircle, Mic, MicOff, Check, XCircle, Bot, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -476,10 +475,11 @@ export function AIChatWidget() {
 
       {isOpen && (
         <Card
-          className="fixed bottom-6 right-6 z-50 w-[420px] max-h-[560px] flex flex-col shadow-xl overflow-visible"
+          className="fixed bottom-6 right-6 z-50 w-[420px] flex flex-col shadow-xl overflow-hidden"
+          style={{ maxHeight: "calc(100vh - 48px)" }}
           data-testid="panel-ai-chat"
         >
-          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-border/50">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-border/50 flex-shrink-0">
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center">
                 <Bot className="w-4 h-4 text-primary" />
@@ -501,10 +501,9 @@ export function AIChatWidget() {
             </Button>
           </div>
 
-          <ScrollArea
-            className="flex-1 min-h-0"
-            style={{ maxHeight: "420px" }}
-            ref={scrollRef as any}
+          <div
+            className="flex-1 min-h-0 overflow-y-auto"
+            ref={scrollRef}
           >
             <div className="p-4 space-y-3">
               {messages.length === 0 && (
@@ -587,9 +586,9 @@ export function AIChatWidget() {
                 </div>
               )}
             </div>
-          </ScrollArea>
+          </div>
 
-          <div className="border-t border-border/50 p-3 space-y-2">
+          <div className="border-t border-border/50 p-3 space-y-2 flex-shrink-0">
             <VoiceIndicator isListening={isListening} />
             <div className="flex items-center gap-2">
               <Button
