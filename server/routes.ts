@@ -1798,8 +1798,7 @@ export async function registerRoutes(
         s => s.status === "In Progress" || s.status === "Delayed" || (s.delayDays && s.delayDays > 0)
       );
       const stageToAnalyze = delayedStages.length > 0 ? delayedStages[0] : (project.stages || [])[0];
-      if (!stageToAnalyze) return res.status(400).json({ message: "No stages found for this project" });
-      const result = await generateDelayAnalysis(project, stageToAnalyze);
+      const result = await generateDelayAnalysis(project, stageToAnalyze || undefined);
       res.json(result);
     } catch (err) {
       console.error("AI delay analysis error:", err);

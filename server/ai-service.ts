@@ -97,12 +97,8 @@ export interface DelayAnalysis {
   impactAssessment: string;
 }
 
-export async function generateDelayAnalysis(project: ProjectWithDetails, stage: any): Promise<DelayAnalysis> {
-  const prompt = `You are an AI project management analyst specializing in infrastructure projects in the UAE. Analyze this delayed/in-progress stage and identify root causes.
-
-Project Context:
-${summarizeProject(project)}
-
+export async function generateDelayAnalysis(project: ProjectWithDetails, stage?: any): Promise<DelayAnalysis> {
+  const stageSection = stage ? `
 Stage Being Analyzed:
   Name: ${stage.name}
   Status: ${stage.status}
@@ -113,17 +109,24 @@ Stage Being Analyzed:
   Owner: ${(stage as any).owner?.name || "N/A"}
   Planned: ${stage.plannedStartDate || "N/A"} to ${stage.plannedEndDate || "N/A"}
   Actual Start: ${stage.actualStartDate || "Not started"}
-  % Complete: ${(stage as any).percentComplete || 0}%
+  % Complete: ${(stage as any).percentComplete || 0}%` : `
+No stages have been defined for this project yet. Analyze potential delay risks based on the project context.`;
+
+  const prompt = `You are an AI project management analyst specializing in infrastructure projects in the UAE. Analyze this project${stage ? "'s delayed/in-progress stage" : ""} and identify root causes of potential delays.
+
+Project Context:
+${summarizeProject(project)}
+${stageSection}
 
 Today's date: ${new Date().toISOString().split("T")[0]}
 
 Provide a JSON response with:
-- rootCause: most likely root cause of the delay
+- rootCause: most likely root cause of the delay or potential delay risk
 - contributingFactors: array of contributing factors
 - recommendations: array of specific corrective actions
 - similarPatterns: description of common patterns in similar projects
-- estimatedRecoveryDays: estimated working days to recover from the delay
-- impactAssessment: how this delay impacts the overall project`;
+- estimatedRecoveryDays: estimated working days to recover from the delay (use 0 if no delay yet)
+- impactAssessment: how this delay or risk impacts the overall project`;
 
   const response = await openai.chat.completions.create({
     model: "gpt-5.2",
