@@ -754,7 +754,20 @@ export default function ProjectsList() {
                   </div>
                 </div>
 
-                <div className="mt-6 pt-6 border-t flex justify-between items-center gap-2 flex-wrap">
+                <div className="mt-4">
+                  <div className="flex justify-between items-center text-xs text-muted-foreground mb-1">
+                    <span>Progress</span>
+                    <span className="font-medium text-foreground">{project.percentComplete || 0}%</span>
+                  </div>
+                  <div className="w-full bg-muted rounded-full h-1.5">
+                    <div
+                      className={`h-1.5 rounded-full transition-all ${(project.percentComplete || 0) >= 100 ? 'bg-emerald-500' : (project.percentComplete || 0) >= 50 ? 'bg-primary' : (project.percentComplete || 0) > 0 ? 'bg-amber-500' : 'bg-muted-foreground/20'}`}
+                      style={{ width: `${Math.min(project.percentComplete || 0, 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-4 border-t flex justify-between items-center gap-2 flex-wrap">
                   <StatusBadge status={project.status} />
                   <div className="text-right">
                     <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Budget</p>

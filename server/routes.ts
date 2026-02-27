@@ -737,7 +737,21 @@ export async function registerRoutes(
         actualEndDate: z.coerce.date().nullable().optional(),
       });
       const input = bodySchema.parse(req.body);
+      if (input.status === 'Completed' && !('percentComplete' in req.body)) {
+        (input as any).percentComplete = 100;
+      }
       const stage = await storage.updateStage(Number(req.params.id), input);
+
+      if (stage.projectId) {
+        const projectStages = await storage.getProjectStages(stage.projectId);
+        if (projectStages.length > 0) {
+          const avgPercent = Math.round(
+            projectStages.reduce((sum, s) => sum + (s.percentComplete || 0), 0) / projectStages.length
+          );
+          await db.update(projects).set({ percentComplete: avgPercent, updatedAt: new Date() }).where(eq(projects.id, stage.projectId));
+        }
+      }
+
       res.json(stage);
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -2517,6 +2531,7 @@ async function seedDatabase() {
       actualStartDate: new Date("2026-01-15"),
       actualEndDate: new Date("2026-01-28"),
       status: "Completed",
+      percentComplete: 100,
       delayDays: 0,
     });
 
@@ -2530,6 +2545,7 @@ async function seedDatabase() {
       actualStartDate: new Date("2026-01-30"),
       actualEndDate: new Date("2026-03-05"),
       status: "Completed",
+      percentComplete: 100,
       delayDays: 5,
       delayReason: "Vendor evaluation took longer than expected due to additional compliance checks",
       responsibleParty: "Procurement",

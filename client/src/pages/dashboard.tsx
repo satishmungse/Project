@@ -103,6 +103,7 @@ function ProjectDashboard({ projects, isLoading }: { projects: ProjectWithDetail
                 <th className="p-3 border-b border-border text-center">Status</th>
                 <th className="p-3 border-b border-border text-center">Priority</th>
                 <th className="p-3 border-b border-border text-center">Stages</th>
+                <th className="p-3 border-b border-border text-center">Progress</th>
                 <th className="p-3 border-b border-border text-right">Budget (AED)</th>
                 <th className="p-3 border-b border-border text-center">Delay</th>
                 <th className="p-3 border-b border-border text-right">End Date</th>
@@ -130,6 +131,17 @@ function ProjectDashboard({ projects, isLoading }: { projects: ProjectWithDetail
                     <td className="p-3 text-center">
                       <span className="text-foreground font-medium text-xs">{completedStages}/{totalStages}</span>
                     </td>
+                    <td className="p-3 text-center">
+                      <div className="flex items-center gap-2 justify-center">
+                        <div className="w-16 bg-muted rounded-full h-1.5">
+                          <div
+                            className={`h-1.5 rounded-full transition-all ${(project.percentComplete || 0) >= 100 ? 'bg-emerald-500' : (project.percentComplete || 0) >= 50 ? 'bg-primary' : (project.percentComplete || 0) > 0 ? 'bg-amber-500' : 'bg-muted-foreground/20'}`}
+                            style={{ width: `${Math.min(project.percentComplete || 0, 100)}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-medium text-foreground">{project.percentComplete || 0}%</span>
+                      </div>
+                    </td>
                     <td className="p-3 text-right font-medium text-foreground text-xs">{Number(project.approvedBudget).toLocaleString()}</td>
                     <td className="p-3 text-center">
                       {totalDelay > 0 ? (
@@ -149,7 +161,7 @@ function ProjectDashboard({ projects, isLoading }: { projects: ProjectWithDetail
               })}
               {projects.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="p-8 text-center text-muted-foreground">
+                  <td colSpan={11} className="p-8 text-center text-muted-foreground">
                     <Briefcase className="w-10 h-10 mx-auto mb-3 opacity-20" />
                     <p className="font-medium">No projects yet</p>
                   </td>

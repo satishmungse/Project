@@ -555,20 +555,19 @@ export default function ProjectDetails() {
         </TabsList>
 
         <TabsContent value="overview" className="mt-6 space-y-6">
-          {(project.percentComplete !== null && project.percentComplete !== undefined) && (
-            <div className="bg-card rounded-2xl border p-5">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Overall Progress</span>
-                <span className="text-lg font-bold">{project.percentComplete}%</span>
-              </div>
-              <div className="w-full bg-muted rounded-full h-3">
-                <div
-                  className={`h-3 rounded-full transition-all ${project.percentComplete >= 100 ? 'bg-emerald-500' : project.percentComplete >= 70 ? 'bg-primary' : project.percentComplete >= 30 ? 'bg-amber-500' : 'bg-red-500'}`}
-                  style={{ width: `${Math.min(project.percentComplete, 100)}%` }}
-                />
-              </div>
+          <div className="bg-card rounded-2xl border p-5" data-testid="card-overall-progress">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Overall Progress</span>
+              <span className="text-lg font-bold">{project.percentComplete || 0}%</span>
             </div>
-          )}
+            <div className="w-full bg-muted rounded-full h-3">
+              <div
+                className={`h-3 rounded-full transition-all ${(project.percentComplete || 0) >= 100 ? 'bg-emerald-500' : (project.percentComplete || 0) >= 70 ? 'bg-primary' : (project.percentComplete || 0) >= 30 ? 'bg-amber-500' : (project.percentComplete || 0) > 0 ? 'bg-red-500' : 'bg-muted-foreground/20'}`}
+                style={{ width: `${Math.max(Math.min(project.percentComplete || 0, 100), 2)}%` }}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground mt-2">Auto-calculated from stage and subtask completion</p>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <InfoCard icon={<Building2 />} label="Business Unit" value={project.businessUnit} />
             <InfoCard icon={<FileText />} label="Project Type" value={project.projectType} />
