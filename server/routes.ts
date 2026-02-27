@@ -1347,6 +1347,20 @@ export async function registerRoutes(
       const completedCount = allSubTasks.filter(t => t.status === 'Completed').length;
       updates.percentComplete = Math.round((completedCount / allSubTasks.length) * 100);
 
+      const withPlannedStart = allSubTasks
+        .filter(t => t.plannedStartDate)
+        .map(t => new Date(t.plannedStartDate!).getTime());
+      if (withPlannedStart.length > 0) {
+        updates.plannedStartDate = new Date(Math.min(...withPlannedStart));
+      }
+
+      const withPlannedEnd = allSubTasks
+        .filter(t => t.plannedEndDate)
+        .map(t => new Date(t.plannedEndDate!).getTime());
+      if (withPlannedEnd.length > 0) {
+        updates.plannedEndDate = new Date(Math.max(...withPlannedEnd));
+      }
+
       const withActualStart = allSubTasks
         .filter(t => t.actualStartDate)
         .map(t => new Date(t.actualStartDate!).getTime());
@@ -1385,7 +1399,38 @@ export async function registerRoutes(
           const avgPercent = Math.round(
             projectStages.reduce((sum, s) => sum + (s.percentComplete || 0), 0) / projectStages.length
           );
-          await db.update(projects).set({ percentComplete: avgPercent, updatedAt: new Date() }).where(eq(projects.id, stageRecord.projectId));
+          const projectUpdates: any = { percentComplete: avgPercent, updatedAt: new Date() };
+
+          const stagePlannedStarts = projectStages
+            .filter(s => s.plannedStartDate)
+            .map(s => new Date(s.plannedStartDate!).getTime());
+          if (stagePlannedStarts.length > 0) {
+            projectUpdates.plannedStartDate = new Date(Math.min(...stagePlannedStarts));
+          }
+
+          const stagePlannedEnds = projectStages
+            .filter(s => s.plannedEndDate)
+            .map(s => new Date(s.plannedEndDate!).getTime());
+          if (stagePlannedEnds.length > 0) {
+            projectUpdates.plannedEndDate = new Date(Math.max(...stagePlannedEnds));
+          }
+
+          const stageActualStarts = projectStages
+            .filter(s => s.actualStartDate)
+            .map(s => new Date(s.actualStartDate!).getTime());
+          if (stageActualStarts.length > 0) {
+            projectUpdates.actualStartDate = new Date(Math.min(...stageActualStarts));
+          }
+
+          const allStagesCompleted = projectStages.every(s => s.status === 'Completed');
+          const stageActualEnds = projectStages
+            .filter(s => s.actualEndDate)
+            .map(s => new Date(s.actualEndDate!).getTime());
+          if (allStagesCompleted && stageActualEnds.length > 0) {
+            projectUpdates.actualEndDate = new Date(Math.max(...stageActualEnds));
+          }
+
+          await db.update(projects).set(projectUpdates).where(eq(projects.id, stageRecord.projectId));
         }
       }
     } catch (err) {
