@@ -34,7 +34,7 @@ export default function Resources() {
   const [overloadedOnly, setOverloadedOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const { data: resources = [], isLoading } = useQuery<ResourceData[]>({
+  const { data: resources = [], isLoading, isError } = useQuery<ResourceData[]>({
     queryKey: ["/api/resource-utilization"],
   });
 
@@ -117,6 +117,20 @@ export default function Resources() {
             {[1, 2, 3, 4, 5].map((i) => (
               <Skeleton key={i} className="h-10 w-full" />
             ))}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="p-6">
+        <Card>
+          <CardContent className="p-8 text-center">
+            <Users2 className="w-10 h-10 text-destructive mx-auto mb-3" />
+            <p className="text-lg font-medium">Failed to load resource data</p>
+            <p className="text-sm text-muted-foreground mt-1">Please try refreshing the page.</p>
           </CardContent>
         </Card>
       </div>

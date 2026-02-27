@@ -24,6 +24,7 @@ interface DelayForecast {
   slaRemainingDays: number;
   riskLevel: "Low" | "Medium" | "High" | "Critical";
   predictedEndDate: string;
+  plannedEndDate: string;
 }
 
 const RISK_COLORS: Record<string, string> = {
@@ -59,7 +60,7 @@ export default function Forecasting() {
   const [riskFilter, setRiskFilter] = useState("all");
   const [projectFilter, setProjectFilter] = useState("all");
 
-  const { data: forecasts = [], isLoading } = useQuery<DelayForecast[]>({
+  const { data: forecasts = [], isLoading, isError } = useQuery<DelayForecast[]>({
     queryKey: ["/api/delay-forecast"],
   });
 
@@ -111,6 +112,20 @@ export default function Forecasting() {
           ))}
         </div>
         <Skeleton className="h-96" />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="p-6">
+        <Card>
+          <CardContent className="p-8 text-center">
+            <AlertTriangle className="w-10 h-10 text-destructive mx-auto mb-3" />
+            <p className="text-lg font-medium">Failed to load forecast data</p>
+            <p className="text-sm text-muted-foreground mt-1">Please try refreshing the page.</p>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -222,6 +237,7 @@ export default function Forecasting() {
                         <TableHead>SLA Days Left</TableHead>
                         <TableHead>Est. Days Left</TableHead>
                         <TableHead>Risk</TableHead>
+                        <TableHead>Planned End</TableHead>
                         <TableHead>Predicted End</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -255,7 +271,10 @@ export default function Forecasting() {
                               {f.riskLevel}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-sm">
+                          <TableCell className="text-sm text-muted-foreground">
+                            {f.plannedEndDate ? new Date(f.plannedEndDate).toLocaleDateString() : "—"}
+                          </TableCell>
+                          <TableCell className="text-sm font-medium">
                             {new Date(f.predictedEndDate).toLocaleDateString()}
                           </TableCell>
                         </TableRow>
