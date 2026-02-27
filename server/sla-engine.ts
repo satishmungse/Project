@@ -35,6 +35,7 @@ export function calculateSlaStatus(stage: Stage): SlaResult {
   const startDate = stage.actualStartDate || stage.plannedStartDate;
   const endDate = stage.actualEndDate || new Date();
   const slaWorkingDays = stage.slaWorkingDays || 1;
+  const isCompleted = !!stage.actualEndDate || stage.status === "Completed";
 
   let elapsedDays = 0;
   if (startDate) {
@@ -44,7 +45,11 @@ export function calculateSlaStatus(stage: Stage): SlaResult {
   const percentConsumed = Math.round((elapsedDays / slaWorkingDays) * 100);
 
   let slaStatus: "On Track" | "At Risk" | "Breached" = "On Track";
-  if (percentConsumed >= 100) {
+  if (isCompleted && percentConsumed <= 100) {
+    slaStatus = "On Track";
+  } else if (percentConsumed > 100) {
+    slaStatus = "Breached";
+  } else if (percentConsumed >= 100) {
     slaStatus = "Breached";
   } else if (percentConsumed >= 70) {
     slaStatus = "At Risk";

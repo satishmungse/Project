@@ -34,7 +34,9 @@ function calculateWorkingDaysElapsed(startDate: Date | string | null, endDate?: 
   return count;
 }
 
-function getSlaStatus(percentConsumed: number): { label: string; color: string; rowClass: string } {
+function getSlaStatus(percentConsumed: number, isCompleted = false): { label: string; color: string; rowClass: string } {
+  if (isCompleted && percentConsumed <= 100) return { label: "On Track", color: "bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-400", rowClass: "" };
+  if (percentConsumed > 100) return { label: "Breached", color: "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-400", rowClass: "bg-red-50/50 dark:bg-red-950/20" };
   if (percentConsumed >= 100) return { label: "Breached", color: "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-400", rowClass: "bg-red-50/50 dark:bg-red-950/20" };
   if (percentConsumed >= 70) return { label: "At Risk", color: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/30 dark:text-amber-400", rowClass: "bg-amber-50/50 dark:bg-amber-950/20" };
   return { label: "On Track", color: "bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-400", rowClass: "" };
@@ -657,6 +659,7 @@ export default function Reports() {
         if (!stage.slaWorkingDays || stage.slaWorkingDays <= 0) continue;
         const elapsed = calculateWorkingDaysElapsed(stage.actualStartDate, stage.actualEndDate);
         const pct = stage.actualStartDate ? Math.round((elapsed / stage.slaWorkingDays) * 100) : 0;
+        const isCompleted = !!stage.actualEndDate || stage.status === "Completed";
         rows.push({
           projectName: project.name,
           projectId: project.projectId,
@@ -664,7 +667,7 @@ export default function Reports() {
           slaDays: stage.slaWorkingDays,
           elapsedDays: elapsed,
           percentConsumed: pct,
-          status: getSlaStatus(pct),
+          status: getSlaStatus(pct, isCompleted),
         });
       }
     }
