@@ -9,7 +9,7 @@ import { runSlaCheck, updateSubtaskSlaStatuses } from "./sla-engine";
 import { sendStatusChangeEmail, sendTaskAssignmentEmail, createApprovalToken } from "./email-service";
 import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis, generateMonthlyReport, parseActionFromText } from "./ai-service";
 import { users } from "@shared/models/auth";
-import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments, systemSettings, emailApprovalTokens, changeRequests, insertChangeRequestSchema } from "@shared/schema";
+import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments, systemSettings, emailApprovalTokens, changeRequests, insertChangeRequestSchema, ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, type PermissionKey } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -909,6 +909,94 @@ export async function registerRoutes(
     }
   });
 
+
+  app.get("/api/admin/roles", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const roles = await storage.getAllRoles();
+      res.json(roles);
+    } catch (err) {
+      console.error("Error fetching roles:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/roles", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const { name, displayName, description } = req.body;
+      if (!name || !displayName) return res.status(400).json({ message: "Name and display name are required" });
+      const slug = name.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+      const role = await storage.createRole({ name: slug, displayName, description });
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "create", entityType: "role", entityId: role.id, details: `Created role "${displayName}"` });
+      res.status(201).json(role);
+    } catch (err: any) {
+      if (err.code === '23505') return res.status(409).json({ message: "A role with this name already exists" });
+      console.error("Error creating role:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/admin/roles/:id", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const { displayName, description } = req.body;
+      const role = await storage.updateRole(Number(req.params.id), { displayName, description });
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "update", entityType: "role", entityId: role.id, details: `Updated role "${role.displayName}"` });
+      res.json(role);
+    } catch (err) {
+      console.error("Error updating role:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/admin/roles/:id", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      await storage.deleteRole(Number(req.params.id));
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "delete", entityType: "role", entityId: Number(req.params.id), details: `Deleted role` });
+      res.status(204).send();
+    } catch (err: any) {
+      if (err.message === "Cannot delete system role" || err.message === "Cannot delete role with assigned users") return res.status(400).json({ message: err.message });
+      console.error("Error deleting role:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/permissions", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const saved = await storage.getAllRolePermissions();
+      const roles = await storage.getAllRoles();
+      const result: Record<string, Record<string, boolean>> = {};
+      for (const role of roles) {
+        result[role.name] = {};
+        const defaults = DEFAULT_ROLE_PERMISSIONS[role.name] || [];
+        for (const perm of ALL_PERMISSIONS) {
+          const savedPerm = saved.find(s => s.role === role.name && s.permission === perm);
+          result[role.name][perm] = savedPerm ? savedPerm.allowed : defaults.includes(perm);
+        }
+      }
+      res.json({ permissions: ALL_PERMISSIONS, roles: roles, matrix: result });
+    } catch (err) {
+      console.error("Error fetching permissions:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/admin/permissions/:role", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const role = req.params.role;
+      if (role === "admin") return res.status(400).json({ message: "Cannot modify admin permissions" });
+      const { permissions } = req.body;
+      if (!Array.isArray(permissions)) return res.status(400).json({ message: "Permissions must be an array" });
+      await storage.setRolePermissions(role, permissions);
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({ userId, userName, action: "update", entityType: "role_permissions", details: `Updated permissions for role "${role}"` });
+      res.json({ message: "Permissions updated" });
+    } catch (err) {
+      console.error("Error updating permissions:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
 
   app.post("/api/projects/import", isAuthenticated, canEdit, async (req: any, res) => {
     try {

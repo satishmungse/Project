@@ -48,13 +48,16 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 34. **Custom Dashboard Widgets** - Show/hide and reorder dashboard sections (KPI Cards, Filters, RAG Chart, Status Chart, Projects at Risk, Delayed Stakeholders, Project Table, Stakeholder Table) via Sheet panel with toggle switches and arrow buttons; persisted per user via /api/dashboard/widgets
 35. **Mobile-Responsive Views** - Tailwind responsive classes across all pages: overflow-x-auto tables, flex-wrap filters, responsive grid columns, touch-friendly controls
 
-## Access Control Roles
-- **admin** - Full access: manage users, assign roles, delete projects/stakeholders, manage templates
-- **pmo_manager** - Create/edit projects, stages, stakeholders, financial impacts, penalties
-- **project_manager** - Create/edit projects, stages, stakeholders, financial impacts, penalties
-- **viewer** - Read-only access to all data (default role for new users)
+## Access Control Roles (Dynamic RBAC)
+- **admin** - Full access: manage users, assign roles, delete projects/stakeholders, manage templates (system role)
+- **pmo_manager** - Create/edit projects, stages, stakeholders, financial impacts, penalties (system role)
+- **project_manager** - Create/edit projects, stages, stakeholders, financial impacts, penalties (system role)
+- **viewer** - Read-only access to all data, default role for new users (system role)
+- Custom roles can be created/deleted from Admin panel (system roles cannot be deleted)
+- 35 granular permissions across projects, stages, stakeholders, financials, alerts, comments, risks, penalties, change_requests, admin
+- Admin role always has all permissions (bypass check); other roles check DB first, then DEFAULT_ROLE_PERMISSIONS fallback
 - Default admin account: username `admin`, password `admin123` (created on first startup)
-- Admin can create new users with username/password and assign roles from Admin panel
+- Admin can create new users with username/password and assign any role from Admin panel
 
 ## Data Model (shared/schema.ts)
 - `users` - User accounts with username, hashed password, email, name
@@ -74,6 +77,10 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `notifications` - In-app notifications with type, read status, link
 - `projectTemplates` - Reusable project templates with stage definitions (JSON)
 - `projectAttachments` - File attachments for projects, stages, and subtasks (projectId, stageId?, subTaskId?, fileName, originalName, mimeType, fileSize, uploadedBy)
+- `changeRequests` - Project change requests with approval workflow (type, status, impact, approver)
+- `dashboardWidgets` - Per-user dashboard widget config (widgetType, position, visible)
+- `customRoles` - Role definitions (name, displayName, description, isSystem)
+- `rolePermissions` - Per-role permission overrides (role, permission, allowed)
 
 ## API Routes
 - `/api/auth/user` - Current authenticated user
@@ -111,6 +118,8 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `/api/resource-utilization` - Resource workload aggregation (GET)
 - `/api/delay-forecast` - Velocity-based delay predictions (GET)
 - `/api/dashboard/widgets` - User dashboard widget config (GET/PUT)
+- `/api/admin/roles` - Role CRUD (GET/POST/PUT/DELETE, admin only)
+- `/api/admin/permissions` - Permission matrix (GET: full matrix, PUT /:role: update role perms)
 - `/api/projects/:projectId/comments` - Comment CRUD
 - `/api/projects/:projectId/attachments` - Project file attachments (GET/POST)
 - `/api/stages/:stageId/attachments` - Stage file attachments (GET/POST)

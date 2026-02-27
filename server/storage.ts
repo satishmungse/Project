@@ -52,6 +52,12 @@ import {
   type UserWithRole,
   changeRequests,
   dashboardWidgets,
+  rolePermissions,
+  customRoles,
+  type RolePermission,
+  type CustomRole,
+  DEFAULT_ROLE_PERMISSIONS,
+  type PermissionKey,
   type ChangeRequest,
   type InsertChangeRequest,
   type DashboardWidget,
@@ -138,6 +144,15 @@ export interface IStorage {
 
   getUserDashboardWidgets(userId: string): Promise<DashboardWidget[]>;
   saveUserDashboardWidgets(userId: string, widgets: { widgetType: string; position: number; visible: boolean }[]): Promise<DashboardWidget[]>;
+
+  getAllRoles(): Promise<CustomRole[]>;
+  createRole(data: { name: string; displayName: string; description?: string }): Promise<CustomRole>;
+  updateRole(id: number, data: { displayName?: string; description?: string }): Promise<CustomRole>;
+  deleteRole(id: number): Promise<void>;
+  getRolePermissions(role: string): Promise<RolePermission[]>;
+  getAllRolePermissions(): Promise<RolePermission[]>;
+  setRolePermissions(role: string, permissions: { permission: string; allowed: boolean }[]): Promise<RolePermission[]>;
+  hasPermission(userId: string, permission: PermissionKey): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -695,6 +710,67 @@ export class DatabaseStorage implements IStorage {
     if (widgets.length === 0) return [];
     const values = widgets.map(w => ({ userId, widgetType: w.widgetType, position: w.position, visible: w.visible }));
     return await db.insert(dashboardWidgets).values(values).returning();
+  }
+
+  async getAllRoles(): Promise<CustomRole[]> {
+    return await db.select().from(customRoles).orderBy(customRoles.name);
+  }
+
+  async createRole(data: { name: string; displayName: string; description?: string }): Promise<CustomRole> {
+    const [role] = await db.insert(customRoles).values({
+      name: data.name,
+      displayName: data.displayName,
+      description: data.description || null,
+      isSystem: false,
+    }).returning();
+    return role;
+  }
+
+  async updateRole(id: number, data: { displayName?: string; description?: string }): Promise<CustomRole> {
+    const [updated] = await db.update(customRoles).set(data).where(eq(customRoles.id, id)).returning();
+    return updated;
+  }
+
+  async deleteRole(id: number): Promise<void> {
+    const [role] = await db.select().from(customRoles).where(eq(customRoles.id, id));
+    if (role?.isSystem) throw new Error("Cannot delete system role");
+    const usersWithRole = await db.select().from(userRoles).where(eq(userRoles.role, role.name));
+    if (usersWithRole.length > 0) throw new Error("Cannot delete role with assigned users");
+    await db.delete(rolePermissions).where(eq(rolePermissions.role, role.name));
+    await db.delete(customRoles).where(eq(customRoles.id, id));
+  }
+
+  async getRolePermissions(role: string): Promise<RolePermission[]> {
+    return await db.select().from(rolePermissions).where(eq(rolePermissions.role, role));
+  }
+
+  async getAllRolePermissions(): Promise<RolePermission[]> {
+    return await db.select().from(rolePermissions);
+  }
+
+  async setRolePermissions(role: string, permissions: { permission: string; allowed: boolean }[]): Promise<RolePermission[]> {
+    await db.delete(rolePermissions).where(eq(rolePermissions.role, role));
+    if (permissions.length === 0) return [];
+    const values = permissions.map(p => ({ role, permission: p.permission, allowed: p.allowed }));
+    return await db.insert(rolePermissions).values(values).returning();
+  }
+
+  async hasPermission(userId: string, permission: PermissionKey): Promise<boolean> {
+    const role = await this.getUserRole(userId);
+    if (role === "admin") return true;
+
+    const saved = await db.select().from(rolePermissions)
+      .where(and(eq(rolePermissions.role, role), eq(rolePermissions.permission, permission)));
+
+    if (saved.length > 0) {
+      return saved[0].allowed;
+    }
+
+    const defaults = DEFAULT_ROLE_PERMISSIONS[role];
+    if (defaults) {
+      return defaults.includes(permission);
+    }
+    return false;
   }
 }
 

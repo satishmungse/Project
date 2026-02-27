@@ -19,19 +19,52 @@ import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Ch
 import { format } from "date-fns";
 import type { UserWithRole, AppRole, ActivityLog, ProjectTemplate } from "@shared/schema";
 
-const ROLE_LABELS: Record<AppRole, string> = {
+const DEFAULT_ROLE_LABELS: Record<string, string> = {
   admin: "Admin",
   pmo_manager: "PMO Manager",
   project_manager: "Project Manager",
   viewer: "Viewer",
 };
 
-const ROLE_COLORS: Record<AppRole, string> = {
+const DEFAULT_ROLE_COLORS: Record<string, string> = {
   admin: "bg-red-100 text-red-800 border-red-200",
   pmo_manager: "bg-blue-100 text-blue-800 border-blue-200",
   project_manager: "bg-emerald-100 text-emerald-800 border-emerald-200",
   viewer: "bg-slate-100 text-slate-600 border-slate-200",
 };
+
+const CUSTOM_ROLE_COLORS = [
+  "bg-purple-100 text-purple-800 border-purple-200",
+  "bg-orange-100 text-orange-800 border-orange-200",
+  "bg-teal-100 text-teal-800 border-teal-200",
+  "bg-pink-100 text-pink-800 border-pink-200",
+  "bg-cyan-100 text-cyan-800 border-cyan-200",
+  "bg-yellow-100 text-yellow-800 border-yellow-200",
+];
+
+interface CustomRole {
+  id: number;
+  name: string;
+  displayName: string;
+  description: string | null;
+  isSystem: boolean;
+}
+
+interface PermissionsData {
+  permissions: string[];
+  roles: CustomRole[];
+  matrix: Record<string, Record<string, boolean>>;
+}
+
+function getRoleColor(roleName: string, index?: number): string {
+  return DEFAULT_ROLE_COLORS[roleName] || CUSTOM_ROLE_COLORS[(index || 0) % CUSTOM_ROLE_COLORS.length];
+}
+
+function getRoleLabel(roleName: string, roles?: CustomRole[]): string {
+  if (DEFAULT_ROLE_LABELS[roleName]) return DEFAULT_ROLE_LABELS[roleName];
+  const found = roles?.find(r => r.name === roleName);
+  return found?.displayName || roleName;
+}
 
 function getInitials(firstName: string | null, lastName: string | null, email: string | null): string {
   if (firstName && lastName) return `${firstName[0]}${lastName[0]}`.toUpperCase();
@@ -101,166 +134,296 @@ export default function Admin() {
   );
 }
 
-const ACCESS_MATRIX = [
-  {
-    category: "Projects",
-    permissions: [
-      { action: "View all projects & details", admin: true, pmo_manager: true, project_manager: true, viewer: true },
-      { action: "Create new projects", admin: true, pmo_manager: true, project_manager: true, viewer: false },
-      { action: "Edit project details", admin: true, pmo_manager: true, project_manager: true, viewer: false },
-      { action: "Delete projects", admin: true, pmo_manager: false, project_manager: false, viewer: false },
-    ],
-  },
-  {
-    category: "Stages & SLA",
-    permissions: [
-      { action: "View project stages", admin: true, pmo_manager: true, project_manager: true, viewer: true },
-      { action: "Add / edit stages", admin: true, pmo_manager: true, project_manager: true, viewer: false },
-      { action: "Delete stages", admin: true, pmo_manager: true, project_manager: true, viewer: false },
-      { action: "Record delay attribution", admin: true, pmo_manager: true, project_manager: true, viewer: false },
-    ],
-  },
-  {
-    category: "Stakeholders",
-    permissions: [
-      { action: "View stakeholders", admin: true, pmo_manager: true, project_manager: true, viewer: true },
-      { action: "Create / edit stakeholders", admin: true, pmo_manager: true, project_manager: true, viewer: false },
-      { action: "Delete stakeholders", admin: true, pmo_manager: false, project_manager: false, viewer: false },
-      { action: "Assign to projects", admin: true, pmo_manager: true, project_manager: true, viewer: false },
-    ],
-  },
-  {
-    category: "Financial Impacts",
-    permissions: [
-      { action: "View financial data", admin: true, pmo_manager: true, project_manager: true, viewer: true },
-      { action: "Add financial impacts", admin: true, pmo_manager: true, project_manager: true, viewer: false },
-    ],
-  },
-  {
-    category: "Alerts",
-    permissions: [
-      { action: "View alerts", admin: true, pmo_manager: true, project_manager: true, viewer: true },
-      { action: "Resolve alerts", admin: true, pmo_manager: true, project_manager: true, viewer: false },
-    ],
-  },
-  {
-    category: "Comments",
-    permissions: [
-      { action: "View comments", admin: true, pmo_manager: true, project_manager: true, viewer: true },
-      { action: "Add comments", admin: true, pmo_manager: true, project_manager: true, viewer: true },
-      { action: "Delete any comment", admin: true, pmo_manager: false, project_manager: false, viewer: false },
-    ],
-  },
-  {
-    category: "Administration",
-    permissions: [
-      { action: "View admin panel", admin: true, pmo_manager: true, project_manager: false, viewer: false },
-      { action: "Add users", admin: true, pmo_manager: false, project_manager: false, viewer: false },
-      { action: "Assign / change roles", admin: true, pmo_manager: false, project_manager: false, viewer: false },
-      { action: "View activity logs", admin: true, pmo_manager: true, project_manager: false, viewer: false },
-    ],
-  },
-];
+const PERMISSION_LABELS: Record<string, { category: string; label: string }> = {
+  "projects.view": { category: "Projects", label: "View all projects & details" },
+  "projects.create": { category: "Projects", label: "Create new projects" },
+  "projects.edit": { category: "Projects", label: "Edit project details" },
+  "projects.delete": { category: "Projects", label: "Delete projects" },
+  "stages.view": { category: "Stages & SLA", label: "View project stages" },
+  "stages.create": { category: "Stages & SLA", label: "Add stages" },
+  "stages.edit": { category: "Stages & SLA", label: "Edit stages" },
+  "stages.delete": { category: "Stages & SLA", label: "Delete stages" },
+  "stages.delay_attribution": { category: "Stages & SLA", label: "Record delay attribution" },
+  "stakeholders.view": { category: "Stakeholders", label: "View stakeholders" },
+  "stakeholders.create": { category: "Stakeholders", label: "Create stakeholders" },
+  "stakeholders.edit": { category: "Stakeholders", label: "Edit stakeholders" },
+  "stakeholders.delete": { category: "Stakeholders", label: "Delete stakeholders" },
+  "stakeholders.assign": { category: "Stakeholders", label: "Assign to projects" },
+  "financials.view": { category: "Financial Impacts", label: "View financial data" },
+  "financials.create": { category: "Financial Impacts", label: "Add financial impacts" },
+  "alerts.view": { category: "Alerts", label: "View alerts" },
+  "alerts.resolve": { category: "Alerts", label: "Resolve alerts" },
+  "comments.view": { category: "Comments", label: "View comments" },
+  "comments.create": { category: "Comments", label: "Add comments" },
+  "comments.delete_any": { category: "Comments", label: "Delete any comment" },
+  "risks.view": { category: "Risks", label: "View risks" },
+  "risks.create": { category: "Risks", label: "Create risks" },
+  "risks.edit": { category: "Risks", label: "Edit risks" },
+  "risks.delete": { category: "Risks", label: "Delete risks" },
+  "penalties.view": { category: "Penalties", label: "View penalties" },
+  "penalties.create": { category: "Penalties", label: "Create penalties" },
+  "penalties.edit": { category: "Penalties", label: "Edit penalties" },
+  "change_requests.view": { category: "Change Requests", label: "View change requests" },
+  "change_requests.create": { category: "Change Requests", label: "Create change requests" },
+  "change_requests.approve": { category: "Change Requests", label: "Approve/reject change requests" },
+  "admin.view": { category: "Administration", label: "View admin panel" },
+  "admin.users": { category: "Administration", label: "Manage users" },
+  "admin.roles": { category: "Administration", label: "Manage roles & permissions" },
+  "admin.activity_logs": { category: "Administration", label: "View activity logs" },
+};
 
-function PermissionIcon({ allowed }: { allowed: boolean }) {
-  return allowed ? (
-    <Check className="w-4 h-4 text-emerald-600 mx-auto" />
-  ) : (
-    <X className="w-4 h-4 text-red-400 mx-auto" />
-  );
+function groupPermissions(permissions: string[]) {
+  const grouped: Record<string, { perm: string; label: string }[]> = {};
+  for (const p of permissions) {
+    const info = PERMISSION_LABELS[p] || { category: "Other", label: p };
+    if (!grouped[info.category]) grouped[info.category] = [];
+    grouped[info.category].push({ perm: p, label: info.label });
+  }
+  return grouped;
 }
 
 function AccessControlMatrix() {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="font-display flex items-center gap-2 text-foreground">
-          <Lock className="w-5 h-5 text-primary" />
-          Role-Based Access Control
-        </CardTitle>
-        <CardDescription>
-          Overview of permissions for each role. The first user to sign in is automatically assigned the Admin role. New users default to Viewer.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-foreground font-semibold min-w-[240px]">Permission</TableHead>
-                <TableHead className="text-center font-semibold">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-red-100 text-red-800 border-red-200">Admin</span>
-                </TableHead>
-                <TableHead className="text-center font-semibold">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-blue-100 text-blue-800 border-blue-200">PMO Manager</span>
-                </TableHead>
-                <TableHead className="text-center font-semibold">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-emerald-100 text-emerald-800 border-emerald-200">Project Manager</span>
-                </TableHead>
-                <TableHead className="text-center font-semibold">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-slate-100 text-slate-600 border-slate-200">Viewer</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {ACCESS_MATRIX.map((section) => (
-                <Fragment key={`cat-${section.category}`}>
-                  <TableRow className="bg-muted/50">
-                    <TableCell colSpan={5} className="font-semibold text-foreground text-sm py-2">
-                      {section.category}
-                    </TableCell>
-                  </TableRow>
-                  {section.permissions.map((perm) => (
-                    <TableRow key={perm.action} data-testid={`row-perm-${perm.action.replace(/\s/g, '-').toLowerCase()}`}>
-                      <TableCell className="text-sm text-foreground pl-6">{perm.action}</TableCell>
-                      <TableCell className="text-center"><PermissionIcon allowed={perm.admin} /></TableCell>
-                      <TableCell className="text-center"><PermissionIcon allowed={perm.pmo_manager} /></TableCell>
-                      <TableCell className="text-center"><PermissionIcon allowed={perm.project_manager} /></TableCell>
-                      <TableCell className="text-center"><PermissionIcon allowed={perm.viewer} /></TableCell>
-                    </TableRow>
-                  ))}
-                </Fragment>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+  const { toast } = useToast();
+  const { data: permData, isLoading } = useQuery<PermissionsData>({ queryKey: ["/api/admin/permissions"] });
+  const { data: roles } = useQuery<CustomRole[]>({ queryKey: ["/api/admin/roles"] });
 
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-lg border p-4 bg-muted/30">
-            <h4 className="font-semibold text-foreground text-sm mb-2">Role Descriptions</h4>
-            <ul className="space-y-2 text-sm">
-              <li className="flex gap-2">
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border bg-red-100 text-red-800 border-red-200 flex-shrink-0">Admin</span>
-                <span className="text-foreground">Full system access. Can manage users, roles, and delete any data.</span>
-              </li>
-              <li className="flex gap-2">
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border bg-blue-100 text-blue-800 border-blue-200 flex-shrink-0">PMO Manager</span>
-                <span className="text-foreground">Can create and edit all project data. Access to admin panel and activity logs.</span>
-              </li>
-              <li className="flex gap-2">
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border bg-emerald-100 text-emerald-800 border-emerald-200 flex-shrink-0">Project Manager</span>
-                <span className="text-foreground">Can create and edit projects, stages, stakeholders, and financial records.</span>
-              </li>
-              <li className="flex gap-2">
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border bg-slate-100 text-slate-600 border-slate-200 flex-shrink-0">Viewer</span>
-                <span className="text-foreground">Read-only access to all data. Can add comments. Default role for new users.</span>
-              </li>
-            </ul>
+  const [editingMatrix, setEditingMatrix] = useState<Record<string, Record<string, boolean>>>({});
+  const [hasChanges, setHasChanges] = useState<Record<string, boolean>>({});
+  const [createRoleOpen, setCreateRoleOpen] = useState(false);
+  const [newRoleName, setNewRoleName] = useState("");
+  const [newRoleDisplayName, setNewRoleDisplayName] = useState("");
+  const [newRoleDescription, setNewRoleDescription] = useState("");
+
+  const saveMutation = useMutation({
+    mutationFn: async ({ role, perms }: { role: string; perms: Record<string, boolean> }) => {
+      const permissions = Object.entries(perms).map(([permission, allowed]) => ({ permission, allowed }));
+      await apiRequest("PUT", `/api/admin/permissions/${role}`, { permissions });
+    },
+    onSuccess: (_, { role }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/permissions"] });
+      setHasChanges(prev => ({ ...prev, [role]: false }));
+      toast({ title: "Permissions saved" });
+    },
+    onError: (err: any) => {
+      toast({ title: "Failed to save permissions", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const createRoleMutation = useMutation({
+    mutationFn: async (data: { name: string; displayName: string; description: string }) => {
+      const res = await apiRequest("POST", "/api/admin/roles", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/roles"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/permissions"] });
+      setCreateRoleOpen(false);
+      setNewRoleName("");
+      setNewRoleDisplayName("");
+      setNewRoleDescription("");
+      toast({ title: "Role created successfully" });
+    },
+    onError: (err: any) => {
+      toast({ title: "Failed to create role", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const deleteRoleMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/admin/roles/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/roles"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/permissions"] });
+      toast({ title: "Role deleted" });
+    },
+    onError: (err: any) => {
+      toast({ title: "Failed to delete role", description: err.message, variant: "destructive" });
+    },
+  });
+
+  if (isLoading || !permData) {
+    return <Card><CardContent className="p-6"><Skeleton className="h-96 w-full" /></CardContent></Card>;
+  }
+
+  const currentMatrix = { ...permData.matrix, ...editingMatrix };
+  const grouped = groupPermissions(permData.permissions);
+
+  function togglePermission(role: string, perm: string) {
+    if (role === "admin") return;
+    const current = currentMatrix[role]?.[perm] ?? false;
+    const newVal = !current;
+    setEditingMatrix(prev => ({
+      ...prev,
+      [role]: { ...(prev[role] || permData.matrix[role] || {}), [perm]: newVal },
+    }));
+    setHasChanges(prev => ({ ...prev, [role]: true }));
+  }
+
+  function saveRole(roleName: string) {
+    const perms = { ...(permData.matrix[roleName] || {}), ...(editingMatrix[roleName] || {}) };
+    saveMutation.mutate({ role: roleName, perms });
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <CardTitle className="font-display flex items-center gap-2 text-foreground">
+                <Lock className="w-5 h-5 text-primary" />
+                Role-Based Access Control
+              </CardTitle>
+              <CardDescription>
+                Manage roles and edit permissions. Click checkmarks to toggle access. Admin role always has full access.
+              </CardDescription>
+            </div>
+            <Button onClick={() => setCreateRoleOpen(true)} size="sm" data-testid="button-create-role">
+              <Plus className="w-4 h-4 mr-1" />
+              Create Role
+            </Button>
           </div>
-          <div className="rounded-lg border p-4 bg-muted/30">
-            <h4 className="font-semibold text-foreground text-sm mb-2">Key Rules</h4>
-            <ul className="space-y-1.5 text-sm text-foreground">
-              <li>The first user to sign in gets Admin role automatically.</li>
-              <li>All new users start with the Viewer role by default.</li>
-              <li>Only Admins can add users, assign roles, and delete projects or stakeholders.</li>
-              <li>PMO Managers and Project Managers can create and edit project data.</li>
-              <li>All authenticated users can add comments on projects.</li>
-              <li>All role changes are recorded in the activity log.</li>
-            </ul>
+        </CardHeader>
+        <CardContent>
+          <div className="mb-4 flex flex-wrap gap-3">
+            {permData.roles.map((role, i) => (
+              <div key={role.id} className="flex items-center gap-2" data-testid={`badge-role-${role.name}`}>
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${getRoleColor(role.name, i)}`}>
+                  {role.displayName}
+                  {role.isSystem && <Lock className="w-3 h-3" />}
+                </span>
+                {!role.isSystem && (
+                  <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" onClick={() => deleteRoleMutation.mutate(role.id)} data-testid={`button-delete-role-${role.name}`}>
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                )}
+                {hasChanges[role.name] && role.name !== "admin" && (
+                  <Button size="sm" variant="default" className="h-6 text-xs px-2" onClick={() => saveRole(role.name)} disabled={saveMutation.isPending} data-testid={`button-save-perms-${role.name}`}>
+                    Save
+                  </Button>
+                )}
+              </div>
+            ))}
           </div>
-        </div>
-      </CardContent>
-    </Card>
+
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-foreground font-semibold min-w-[240px]">Permission</TableHead>
+                  {permData.roles.map((role, i) => (
+                    <TableHead key={role.name} className="text-center font-semibold">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border ${getRoleColor(role.name, i)}`}>
+                        {role.displayName}
+                      </span>
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {Object.entries(grouped).map(([category, perms]) => (
+                  <Fragment key={category}>
+                    <TableRow className="bg-muted/50">
+                      <TableCell colSpan={permData.roles.length + 1} className="font-semibold text-foreground text-sm py-2">
+                        {category}
+                      </TableCell>
+                    </TableRow>
+                    {perms.map(({ perm, label }) => (
+                      <TableRow key={perm} data-testid={`row-perm-${perm}`}>
+                        <TableCell className="text-sm text-foreground pl-6">{label}</TableCell>
+                        {permData.roles.map((role) => {
+                          const allowed = role.name === "admin" ? true : (currentMatrix[role.name]?.[perm] ?? false);
+                          return (
+                            <TableCell key={role.name} className="text-center">
+                              <button
+                                onClick={() => togglePermission(role.name, perm)}
+                                className={`w-7 h-7 rounded-md inline-flex items-center justify-center transition-colors ${role.name === "admin" ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted"}`}
+                                disabled={role.name === "admin"}
+                                data-testid={`toggle-perm-${role.name}-${perm}`}
+                              >
+                                {allowed ? (
+                                  <Check className="w-4 h-4 text-emerald-600" />
+                                ) : (
+                                  <X className="w-4 h-4 text-red-400" />
+                                )}
+                              </button>
+                            </TableCell>
+                          );
+                        })}
+                      </TableRow>
+                    ))}
+                  </Fragment>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {permData.roles.filter(r => r.name !== "admin" && hasChanges[r.name]).map(r => (
+              <Button key={r.name} size="sm" onClick={() => saveRole(r.name)} disabled={saveMutation.isPending} data-testid={`button-save-all-${r.name}`}>
+                Save {r.displayName} Permissions
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base font-semibold flex items-center gap-2">
+            <Shield className="w-4 h-4 text-primary" />
+            Role Descriptions
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2">
+            {permData.roles.map((role, i) => (
+              <div key={role.id} className="flex items-start gap-3 p-2 rounded-lg hover:bg-muted/30" data-testid={`desc-role-${role.name}`}>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border flex-shrink-0 ${getRoleColor(role.name, i)}`}>
+                  {role.displayName}
+                </span>
+                <span className="text-sm text-foreground">{role.description || "No description"}</span>
+                {role.isSystem && <Badge variant="outline" className="text-[10px] ml-auto flex-shrink-0">System</Badge>}
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Dialog open={createRoleOpen} onOpenChange={setCreateRoleOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create New Role</DialogTitle>
+            <DialogDescription>Add a custom role with specific permissions.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Role Name (slug)</Label>
+              <Input value={newRoleName} onChange={e => setNewRoleName(e.target.value)} placeholder="e.g. finance_manager" data-testid="input-role-name" />
+            </div>
+            <div className="space-y-2">
+              <Label>Display Name</Label>
+              <Input value={newRoleDisplayName} onChange={e => setNewRoleDisplayName(e.target.value)} placeholder="e.g. Finance Manager" data-testid="input-role-display-name" />
+            </div>
+            <div className="space-y-2">
+              <Label>Description</Label>
+              <Textarea value={newRoleDescription} onChange={e => setNewRoleDescription(e.target.value)} placeholder="What can this role do?" data-testid="input-role-description" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateRoleOpen(false)}>Cancel</Button>
+            <Button
+              onClick={() => createRoleMutation.mutate({ name: newRoleName, displayName: newRoleDisplayName, description: newRoleDescription })}
+              disabled={!newRoleName || !newRoleDisplayName || createRoleMutation.isPending}
+              data-testid="button-submit-create-role"
+            >
+              {createRoleMutation.isPending ? "Creating..." : "Create Role"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 
@@ -273,6 +436,7 @@ function AddUserDialog() {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<AppRole>("viewer");
+  const { data: roles } = useQuery<CustomRole[]>({ queryKey: ["/api/admin/roles"] });
 
   const createUserMutation = useMutation({
     mutationFn: async (data: { username: string; password: string; firstName: string; lastName: string; email: string; role: string }) => {
@@ -395,10 +559,17 @@ function AddUserDialog() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="admin">Admin - Full access</SelectItem>
-                <SelectItem value="pmo_manager">PMO Manager - Read & Write</SelectItem>
-                <SelectItem value="project_manager">Project Manager - Read & Write</SelectItem>
-                <SelectItem value="viewer">Viewer - Read Only</SelectItem>
+                {(roles || []).map((r) => (
+                  <SelectItem key={r.name} value={r.name}>{r.displayName}</SelectItem>
+                ))}
+                {(!roles || roles.length === 0) && (
+                  <>
+                    <SelectItem value="admin">Admin</SelectItem>
+                    <SelectItem value="pmo_manager">PMO Manager</SelectItem>
+                    <SelectItem value="project_manager">Project Manager</SelectItem>
+                    <SelectItem value="viewer">Viewer</SelectItem>
+                  </>
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -559,6 +730,8 @@ function UserManagement() {
     queryKey: ["/api/admin/users"],
   });
 
+  const { data: allRoles } = useQuery<CustomRole[]>({ queryKey: ["/api/admin/roles"] });
+
   const updateRoleMutation = useMutation({
     mutationFn: async ({ userId, role }: { userId: string; role: AppRole }) => {
       await apiRequest("PUT", `/api/admin/users/${userId}/role`, { role });
@@ -669,9 +842,9 @@ function UserManagement() {
                   <TableCell>
                     <span
                       data-testid={`badge-role-${user.id}`}
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${ROLE_COLORS[user.role]}`}
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getRoleColor(user.role)}`}
                     >
-                      {ROLE_LABELS[user.role]}
+                      {getRoleLabel(user.role, allRoles)}
                     </span>
                   </TableCell>
                   <TableCell>
@@ -692,10 +865,17 @@ function UserManagement() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="admin">Admin</SelectItem>
-                          <SelectItem value="pmo_manager">PMO Manager</SelectItem>
-                          <SelectItem value="project_manager">Project Manager</SelectItem>
-                          <SelectItem value="viewer">Viewer</SelectItem>
+                          {(allRoles || []).map((r) => (
+                            <SelectItem key={r.name} value={r.name}>{r.displayName}</SelectItem>
+                          ))}
+                          {(!allRoles || allRoles.length === 0) && (
+                            <>
+                              <SelectItem value="admin">Admin</SelectItem>
+                              <SelectItem value="pmo_manager">PMO Manager</SelectItem>
+                              <SelectItem value="project_manager">Project Manager</SelectItem>
+                              <SelectItem value="viewer">Viewer</SelectItem>
+                            </>
+                          )}
                         </SelectContent>
                       </Select>
                       <Button variant="ghost" size="icon" data-testid={`button-edit-user-${user.id}`} onClick={() => setEditingUser(user)} title="Edit User">

@@ -457,7 +457,81 @@ export interface DashboardStats {
   unresolvedAlerts: number;
 }
 
-export type AppRole = "admin" | "pmo_manager" | "project_manager" | "viewer";
+export type AppRole = string;
+
+export const DEFAULT_ROLES = ["admin", "pmo_manager", "project_manager", "viewer"] as const;
+
+export const rolePermissions = pgTable("role_permissions", {
+  id: serial("id").primaryKey(),
+  role: text("role").notNull(),
+  permission: text("permission").notNull(),
+  allowed: boolean("allowed").notNull().default(false),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertRolePermissionSchema = createInsertSchema(rolePermissions).omit({ id: true, updatedAt: true });
+export type InsertRolePermission = z.infer<typeof insertRolePermissionSchema>;
+export type RolePermission = typeof rolePermissions.$inferSelect;
+
+export const customRoles = pgTable("custom_roles", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  description: text("description"),
+  isSystem: boolean("is_system").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertCustomRoleSchema = createInsertSchema(customRoles).omit({ id: true, createdAt: true });
+export type InsertCustomRole = z.infer<typeof insertCustomRoleSchema>;
+export type CustomRole = typeof customRoles.$inferSelect;
+
+export const ALL_PERMISSIONS = [
+  "projects.view", "projects.create", "projects.edit", "projects.delete",
+  "stages.view", "stages.create", "stages.edit", "stages.delete", "stages.delay_attribution",
+  "stakeholders.view", "stakeholders.create", "stakeholders.edit", "stakeholders.delete", "stakeholders.assign",
+  "financials.view", "financials.create",
+  "alerts.view", "alerts.resolve",
+  "comments.view", "comments.create", "comments.delete_any",
+  "risks.view", "risks.create", "risks.edit", "risks.delete",
+  "penalties.view", "penalties.create", "penalties.edit",
+  "change_requests.view", "change_requests.create", "change_requests.approve",
+  "admin.view", "admin.users", "admin.roles", "admin.activity_logs",
+] as const;
+
+export type PermissionKey = typeof ALL_PERMISSIONS[number];
+
+export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
+  admin: [...ALL_PERMISSIONS],
+  pmo_manager: [
+    "projects.view", "projects.create", "projects.edit",
+    "stages.view", "stages.create", "stages.edit", "stages.delete", "stages.delay_attribution",
+    "stakeholders.view", "stakeholders.create", "stakeholders.edit", "stakeholders.assign",
+    "financials.view", "financials.create",
+    "alerts.view", "alerts.resolve",
+    "comments.view", "comments.create",
+    "risks.view", "risks.create", "risks.edit", "risks.delete",
+    "penalties.view", "penalties.create", "penalties.edit",
+    "change_requests.view", "change_requests.create", "change_requests.approve",
+    "admin.view", "admin.activity_logs",
+  ],
+  project_manager: [
+    "projects.view", "projects.create", "projects.edit",
+    "stages.view", "stages.create", "stages.edit", "stages.delete", "stages.delay_attribution",
+    "stakeholders.view", "stakeholders.create", "stakeholders.edit", "stakeholders.assign",
+    "financials.view", "financials.create",
+    "alerts.view", "alerts.resolve",
+    "comments.view", "comments.create",
+    "risks.view", "risks.create", "risks.edit", "risks.delete",
+    "penalties.view", "penalties.create", "penalties.edit",
+    "change_requests.view", "change_requests.create",
+  ],
+  viewer: [
+    "projects.view", "stages.view", "stakeholders.view",
+    "financials.view", "alerts.view", "comments.view", "comments.create",
+    "risks.view", "penalties.view", "change_requests.view",
+  ],
+};
 
 export interface UserWithRole {
   id: string;
