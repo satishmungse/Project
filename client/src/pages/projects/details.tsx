@@ -438,6 +438,7 @@ export default function ProjectDetails() {
   const id = Number(params.id);
   const { data: project, isLoading } = useProject(id);
   const { data: allStakeholders } = useStakeholders();
+  const { data: roleData } = useQuery<{ role: string }>({ queryKey: ["/api/me/role"] });
   const { toast } = useToast();
 
   const [editOpen, setEditOpen] = useState(false);

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import type { Project, ProjectWithDetails } from "@shared/schema";
+import type { Project } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -659,21 +659,11 @@ function SlaForecastTab({ projects }: { projects: Project[] }) {
 
 function DelayAnalysisTab({ projects }: { projects: Project[] }) {
   const [selectedProjectId, setSelectedProjectId] = useState("");
-  const [selectedStageId, setSelectedStageId] = useState("");
   const { toast } = useToast();
 
-  const { data: projectDetails } = useQuery<ProjectWithDetails>({
-    queryKey: ["/api/projects", selectedProjectId],
-    enabled: !!selectedProjectId,
-  });
-
-  const delayedStages = projectDetails?.stages?.filter(
-    (s) => s.status === "In Progress" || s.status === "Delayed" || (s.delayDays && s.delayDays > 0)
-  ) || [];
-
   const mutation = useMutation({
-    mutationFn: async ({ projectId, stageId }: { projectId: string; stageId: string }) => {
-      const res = await apiRequest("POST", `/api/ai/delay-analysis/${projectId}/${stageId}`);
+    mutationFn: async ({ projectId }: { projectId: string }) => {
+      const res = await apiRequest("POST", `/api/ai/delay-analysis/${projectId}`);
       return res.json();
     },
     onError: (err: Error) => {
@@ -689,29 +679,13 @@ function DelayAnalysisTab({ projects }: { projects: Project[] }) {
           value={selectedProjectId}
           onChange={(v) => {
             setSelectedProjectId(v);
-            setSelectedStageId("");
           }}
           label="Select Project"
           testId="select-delay-project"
         />
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium text-muted-foreground">Select Stage</label>
-          <Select value={selectedStageId} onValueChange={setSelectedStageId} disabled={!selectedProjectId}>
-            <SelectTrigger data-testid="select-delay-stage" className="w-full max-w-sm">
-              <SelectValue placeholder={delayedStages.length === 0 ? "No in-progress/delayed stages" : "Select a stage"} />
-            </SelectTrigger>
-            <SelectContent>
-              {delayedStages.map((s) => (
-                <SelectItem key={s.id} value={String(s.id)} data-testid={`select-option-stage-${s.id}`}>
-                  {s.name} ({s.status}{s.delayDays ? ` - ${s.delayDays}d delay` : ""})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
         <Button
-          onClick={() => mutation.mutate({ projectId: selectedProjectId, stageId: selectedStageId })}
-          disabled={!selectedProjectId || !selectedStageId || mutation.isPending}
+          onClick={() => mutation.mutate({ projectId: selectedProjectId })}
+          disabled={!selectedProjectId || mutation.isPending}
           data-testid="button-analyze-delay"
         >
           {mutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <AlertTriangle className="w-4 h-4 mr-2" />}

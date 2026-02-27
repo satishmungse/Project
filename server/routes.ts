@@ -1790,6 +1790,23 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/ai/delay-analysis/:projectId", isAuthenticated, async (req: any, res) => {
+    try {
+      const project = await storage.getProject(Number(req.params.projectId));
+      if (!project) return res.status(404).json({ message: "Project not found" });
+      const delayedStages = (project.stages || []).filter(
+        s => s.status === "In Progress" || s.status === "Delayed" || (s.delayDays && s.delayDays > 0)
+      );
+      const stageToAnalyze = delayedStages.length > 0 ? delayedStages[0] : (project.stages || [])[0];
+      if (!stageToAnalyze) return res.status(400).json({ message: "No stages found for this project" });
+      const result = await generateDelayAnalysis(project, stageToAnalyze);
+      res.json(result);
+    } catch (err) {
+      console.error("AI delay analysis error:", err);
+      res.status(500).json({ message: "Failed to generate delay analysis" });
+    }
+  });
+
   app.post("/api/ai/executive-summary", isAuthenticated, async (req: any, res) => {
     try {
       const projects = await storage.getProjects();
