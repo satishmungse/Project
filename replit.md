@@ -47,6 +47,7 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 33. **Audit Trail CSV Export** - Server-side CSV export of all activity logs (admin only) + client-side CSV export on Projects, Stakeholders, Alerts pages with BOM for Excel compatibility
 34. **Custom Dashboard Widgets** - Show/hide and reorder dashboard sections (KPI Cards, Filters, RAG Chart, Status Chart, Projects at Risk, Delayed Stakeholders, Project Table, Stakeholder Table) via Sheet panel with toggle switches and arrow buttons; persisted per user via /api/dashboard/widgets
 35. **Mobile-Responsive Views** - Tailwind responsive classes across all pages: overflow-x-auto tables, flex-wrap filters, responsive grid columns, touch-friendly controls
+36. **AI Cost Forecasts** - AI analyzes projects for upcoming costs from delays (rental extensions, trade licenses, standby charges, insurance, permits, etc). "Cost Forecasts" tab in project details with Generate/Approve/Dismiss workflow. Approved forecasts create financial impact entries automatically.
 
 ## Access Control Roles (Dynamic RBAC)
 - **admin** - Full access: manage users, assign roles, delete projects/stakeholders, manage templates (system role)
@@ -81,6 +82,7 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `dashboardWidgets` - Per-user dashboard widget config (widgetType, position, visible)
 - `customRoles` - Role definitions (name, displayName, description, isSystem)
 - `rolePermissions` - Per-role permission overrides (role, permission, allowed)
+- `costForecasts` - AI-generated cost alerts with approval workflow (costType, title, estimatedAmount, urgency, status, approvedBy, financialImpactId)
 
 ## API Routes
 - `/api/auth/user` - Current authenticated user
@@ -118,6 +120,9 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `/api/resource-utilization` - Resource workload aggregation (GET)
 - `/api/delay-forecast` - Velocity-based delay predictions (GET)
 - `/api/dashboard/widgets` - User dashboard widget config (GET/PUT)
+- `/api/projects/:projectId/cost-forecasts` - AI cost forecasts (GET list, POST /generate)
+- `/api/cost-forecasts/:id/approve` - Approve forecast → creates financial impact (PUT)
+- `/api/cost-forecasts/:id/dismiss` - Dismiss forecast with optional reason (PUT)
 - `/api/admin/roles` - Role CRUD (GET/POST/PUT/DELETE, admin only)
 - `/api/admin/permissions` - Permission matrix (GET: full matrix, PUT /:role: update role perms)
 - `/api/projects/:projectId/comments` - Comment CRUD

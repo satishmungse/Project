@@ -268,6 +268,26 @@ export const dashboardWidgets = pgTable("dashboard_widgets", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const costForecasts = pgTable("cost_forecasts", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  stageId: integer("stage_id").references(() => stages.id, { onDelete: "cascade" }),
+  subTaskId: integer("sub_task_id").references(() => subTasks.id, { onDelete: "cascade" }),
+  costType: text("cost_type").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  estimatedAmount: decimal("estimated_amount", { precision: 15, scale: 2 }).notNull(),
+  triggerDate: timestamp("trigger_date"),
+  urgency: text("urgency").notNull().default("Medium"),
+  status: text("status").notNull().default("Pending"),
+  approvedBy: varchar("approved_by"),
+  approvedByName: text("approved_by_name"),
+  approvedAt: timestamp("approved_at"),
+  dismissedReason: text("dismissed_reason"),
+  financialImpactId: integer("financial_impact_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const systemSettings = pgTable("system_settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
@@ -363,6 +383,7 @@ export const insertContractorPenaltySchema = createInsertSchema(contractorPenalt
 export const insertNotificationSchema = createInsertSchema(notifications).omit({ id: true, createdAt: true, isRead: true });
 export const insertProjectTemplateSchema = createInsertSchema(projectTemplates).omit({ id: true, createdAt: true });
 export const insertChangeRequestSchema = createInsertSchema(changeRequests).omit({ id: true, createdAt: true, updatedAt: true, approvedBy: true, approvedByName: true, approvedAt: true, approverNotes: true });
+export const insertCostForecastSchema = createInsertSchema(costForecasts).omit({ id: true, createdAt: true, approvedBy: true, approvedByName: true, approvedAt: true, financialImpactId: true, dismissedReason: true });
 
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = z.infer<typeof insertProjectSchema>;
@@ -424,6 +445,9 @@ export type ChangeRequest = typeof changeRequests.$inferSelect;
 export type InsertChangeRequest = z.infer<typeof insertChangeRequestSchema>;
 
 export type DashboardWidget = typeof dashboardWidgets.$inferSelect;
+
+export type CostForecast = typeof costForecasts.$inferSelect;
+export type InsertCostForecast = z.infer<typeof insertCostForecastSchema>;
 
 export type SystemSetting = typeof systemSettings.$inferSelect;
 export type EmailApprovalToken = typeof emailApprovalTokens.$inferSelect;

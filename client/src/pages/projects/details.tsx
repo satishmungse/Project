@@ -8,11 +8,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { RagBadge, StatusBadge, SeverityBadge, PriorityBadge } from "@/components/ui-badges";
 import { format, formatDistanceToNow, isToday, isYesterday } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send, ShieldAlert, ListChecks, ChevronDown, ChevronRight, Upload, Download, Paperclip, File, Copy, History, GitPullRequest, Check, Ban } from "lucide-react";
+import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send, ShieldAlert, ListChecks, ChevronDown, ChevronRight, Upload, Download, Paperclip, File, Copy, History, GitPullRequest, Check, Ban, Sparkles, Loader2, ThumbsUp, XCircle } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import type { Comment, SubTask, ProjectRisk, ContractorPenalty, ProjectCost, ProjectAttachment, ActivityLog, ChangeRequest } from "@shared/schema";
+import type { Comment, SubTask, ProjectRisk, ContractorPenalty, ProjectCost, ProjectAttachment, ActivityLog, ChangeRequest, CostForecast } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -543,7 +543,7 @@ export default function ProjectDetails() {
 
       <Tabs defaultValue="overview" className="w-full">
         <TabsList className="bg-card border shadow-sm p-1 rounded-xl w-full flex overflow-x-auto flex-nowrap justify-start h-auto">
-          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Costs", "Change Requests", "Attachments", "Alerts", "Comments", "Activity"].map(tab => (
+          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Costs", "Cost Forecasts", "Change Requests", "Attachments", "Alerts", "Comments", "Activity"].map(tab => (
             <TabsTrigger
               key={tab}
               value={tab.toLowerCase().replace(/ & /g, '-').replace(/ /g, '-')}
@@ -910,6 +910,10 @@ export default function ProjectDetails() {
 
         <TabsContent value="comments" className="mt-6">
           <CommentsSection projectId={id} />
+        </TabsContent>
+
+        <TabsContent value="cost-forecasts" className="mt-6">
+          <CostForecastsSection projectId={id} userRole={roleData?.role || "viewer"} />
         </TabsContent>
 
         <TabsContent value="change-requests" className="mt-6">
@@ -2540,6 +2544,246 @@ function ActivitySection({ projectId }: { projectId: number }) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function CostForecastsSection({ projectId, userRole }: { projectId: number; userRole: string }) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [dismissId, setDismissId] = useState<number | null>(null);
+  const [dismissReason, setDismissReason] = useState("");
+
+  const { data: forecasts, isLoading } = useQuery<CostForecast[]>({
+    queryKey: ['/api/projects', projectId, 'cost-forecasts'],
+  });
+
+  const generateMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/projects/${projectId}/cost-forecasts/generate`);
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId, 'cost-forecasts'] });
+      toast({ title: "Cost Forecasts Generated", description: `AI identified ${data.length} potential upcoming costs.` });
+    },
+    onError: () => {
+      toast({ title: "Generation Failed", description: "Could not generate cost forecasts. Please try again.", variant: "destructive" });
+    },
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await apiRequest("PUT", `/api/cost-forecasts/${id}/approve`);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId, 'cost-forecasts'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      toast({ title: "Cost Approved", description: "Cost has been added to Financial Impacts." });
+    },
+    onError: () => {
+      toast({ title: "Approval Failed", description: "Could not approve cost forecast.", variant: "destructive" });
+    },
+  });
+
+  const dismissMutation = useMutation({
+    mutationFn: async ({ id, reason }: { id: number; reason: string }) => {
+      const res = await apiRequest("PUT", `/api/cost-forecasts/${id}/dismiss`, { reason });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId, 'cost-forecasts'] });
+      setDismissId(null);
+      setDismissReason("");
+      toast({ title: "Forecast Dismissed" });
+    },
+  });
+
+  const fmt = (n: string | number) => new Intl.NumberFormat("en-AE", { style: "currency", currency: "AED", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Number(n));
+
+  const urgencyColor = (u: string) => {
+    switch (u) {
+      case "Critical": return "bg-red-100 text-red-700 border-red-200";
+      case "High": return "bg-orange-100 text-orange-700 border-orange-200";
+      case "Medium": return "bg-amber-100 text-amber-700 border-amber-200";
+      case "Low": return "bg-blue-100 text-blue-700 border-blue-200";
+      default: return "bg-slate-100 text-slate-700 border-slate-200";
+    }
+  };
+
+  const statusColor = (s: string) => {
+    switch (s) {
+      case "Approved": return "bg-emerald-100 text-emerald-700 border-emerald-200";
+      case "Dismissed": return "bg-slate-100 text-slate-500 border-slate-200";
+      default: return "bg-violet-100 text-violet-700 border-violet-200";
+    }
+  };
+
+  const pendingForecasts = (forecasts || []).filter(f => f.status === "Pending");
+  const processedForecasts = (forecasts || []).filter(f => f.status !== "Pending");
+  const totalPending = pendingForecasts.reduce((sum, f) => sum + Number(f.estimatedAmount || 0), 0);
+
+  return (
+    <div className="space-y-6" data-testid="section-cost-forecasts">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h3 className="text-lg font-semibold flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-violet-500" />
+            AI Cost Forecasts
+          </h3>
+          <p className="text-sm text-muted-foreground">Intelligent alerts for upcoming costs due to delays, expiring rentals, licenses, and more.</p>
+        </div>
+        <Button
+          onClick={() => generateMutation.mutate()}
+          disabled={generateMutation.isPending}
+          className="gap-2"
+          data-testid="button-generate-cost-forecasts"
+        >
+          {generateMutation.isPending ? (
+            <><Loader2 className="w-4 h-4 animate-spin" /> Analyzing...</>
+          ) : (
+            <><Sparkles className="w-4 h-4" /> Generate AI Forecasts</>
+          )}
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map(i => <Skeleton key={i} className="h-24 w-full rounded-xl" />)}
+        </div>
+      ) : pendingForecasts.length === 0 && processedForecasts.length === 0 ? (
+        <div className="text-center py-12 bg-card rounded-2xl border">
+          <Sparkles className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
+          <p className="text-muted-foreground" data-testid="text-no-cost-forecasts">No cost forecasts yet</p>
+          <p className="text-sm text-muted-foreground mt-1">Click "Generate AI Forecasts" to analyze this project for upcoming costs.</p>
+        </div>
+      ) : (
+        <>
+          {pendingForecasts.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="font-medium text-sm text-muted-foreground uppercase tracking-wider">
+                  Pending Review ({pendingForecasts.length})
+                </h4>
+                <Badge variant="outline" className="bg-violet-50 text-violet-700 border-violet-200">
+                  Total: {fmt(totalPending)}
+                </Badge>
+              </div>
+              {pendingForecasts.map(fc => (
+                <Card key={fc.id} className="border-l-4 border-l-violet-500" data-testid={`card-cost-forecast-${fc.id}`}>
+                  <CardContent className="p-4">
+                    <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+                      <div className="flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-foreground">{fc.title}</span>
+                          <Badge variant="outline" className={urgencyColor(fc.urgency)} data-testid={`badge-urgency-${fc.id}`}>{fc.urgency}</Badge>
+                          <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200">{fc.costType}</Badge>
+                        </div>
+                        <p className="text-sm text-muted-foreground">{fc.description}</p>
+                        <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+                          <span className="flex items-center gap-1">
+                            <DollarSign className="w-3 h-3" />
+                            <strong className="text-foreground">{fmt(fc.estimatedAmount)}</strong>
+                          </span>
+                          {fc.triggerDate && (
+                            <span className="flex items-center gap-1">
+                              <Calendar className="w-3 h-3" />
+                              Trigger: {format(new Date(fc.triggerDate), "dd MMM yyyy")}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex gap-2 shrink-0">
+                        <Button
+                          size="sm"
+                          variant="default"
+                          className="gap-1 bg-emerald-600 hover:bg-emerald-700"
+                          onClick={() => approveMutation.mutate(fc.id)}
+                          disabled={approveMutation.isPending}
+                          data-testid={`button-approve-forecast-${fc.id}`}
+                        >
+                          <ThumbsUp className="w-3.5 h-3.5" /> Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1 text-red-600 hover:bg-red-50"
+                          onClick={() => setDismissId(fc.id)}
+                          data-testid={`button-dismiss-forecast-${fc.id}`}
+                        >
+                          <XCircle className="w-3.5 h-3.5" /> Dismiss
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {processedForecasts.length > 0 && (
+            <div className="space-y-3">
+              <h4 className="font-medium text-sm text-muted-foreground uppercase tracking-wider">
+                Processed ({processedForecasts.length})
+              </h4>
+              {processedForecasts.map(fc => (
+                <Card key={fc.id} className={`opacity-75 ${fc.status === "Approved" ? "border-l-4 border-l-emerald-400" : "border-l-4 border-l-slate-300"}`} data-testid={`card-cost-forecast-processed-${fc.id}`}>
+                  <CardContent className="p-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-sm">{fc.title}</span>
+                          <Badge variant="outline" className={statusColor(fc.status)}>{fc.status}</Badge>
+                          <Badge variant="outline" className="text-xs">{fc.costType}</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">{fmt(fc.estimatedAmount)}</p>
+                        {fc.status === "Approved" && fc.approvedByName && (
+                          <p className="text-xs text-emerald-600">Approved by {fc.approvedByName} → Added to Financial Impacts</p>
+                        )}
+                        {fc.status === "Dismissed" && fc.dismissedReason && (
+                          <p className="text-xs text-slate-500">Reason: {fc.dismissedReason}</p>
+                        )}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      <Dialog open={dismissId !== null} onOpenChange={(o) => { if (!o) { setDismissId(null); setDismissReason(""); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Dismiss Cost Forecast</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium">Reason (optional)</label>
+              <Textarea
+                value={dismissReason}
+                onChange={(e) => setDismissReason(e.target.value)}
+                placeholder="Why is this cost not applicable?"
+                className="mt-1"
+                data-testid="input-dismiss-reason"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => { setDismissId(null); setDismissReason(""); }} data-testid="button-cancel-dismiss">Cancel</Button>
+              <Button
+                variant="destructive"
+                onClick={() => dismissId && dismissMutation.mutate({ id: dismissId, reason: dismissReason })}
+                disabled={dismissMutation.isPending}
+                data-testid="button-confirm-dismiss"
+              >
+                {dismissMutation.isPending ? "Dismissing..." : "Dismiss Forecast"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -440,3 +440,79 @@ Use AED currency. Be specific with numbers and project names. Keep bullets conci
   const parsed = JSON.parse(response.choices[0]?.message?.content || '{"slides":[]}');
   return parsed.slides || [];
 }
+
+export interface CostForecastItem {
+  costType: string;
+  title: string;
+  description: string;
+  estimatedAmount: number;
+  triggerDate: string | null;
+  urgency: "Low" | "Medium" | "High" | "Critical";
+  relatedStageName?: string;
+  relatedSubTaskName?: string;
+}
+
+export async function generateCostForecasts(project: ProjectWithDetails): Promise<CostForecastItem[]> {
+  const subtaskDetails = (project.stages || []).flatMap(stage =>
+    (stage.subTasks || []).map(t => ({
+      stageName: stage.name,
+      stageStatus: stage.status,
+      stageDelayDays: stage.delayDays || 0,
+      subtaskName: t.name,
+      subtaskDescription: t.description || "",
+      subtaskStatus: t.status,
+      estimatedCost: t.estimatedCost,
+      actualCost: t.actualCost,
+      plannedStart: t.plannedStartDate,
+      plannedEnd: t.plannedEndDate,
+      actualStart: t.actualStartDate,
+      actualEnd: t.actualEndDate,
+    }))
+  );
+
+  const prompt = `You are an AI financial advisor for infrastructure and construction projects in the UAE (currency: AED). Analyze this project and identify UPCOMING COSTS that will be triggered or increased due to project delays, timeline extensions, or expiring commitments.
+
+${summarizeProject(project)}
+
+Subtask Details:
+${JSON.stringify(subtaskDetails, null, 2)}
+
+Today's date: ${new Date().toISOString().split("T")[0]}
+
+Think about costs like:
+- Rental extensions (office, equipment, temporary facilities) if the project is delayed
+- Trade license renewals that fall within the project timeline
+- Insurance policy renewals or extensions
+- Contractor standby charges during delays
+- Material price escalation due to delayed procurement
+- Permit renewal fees
+- Temporary staff/labor extension costs
+- Equipment idle charges
+- Site security extension costs
+- Utility costs for extended project duration
+- Bank guarantee extension fees
+- Performance bond renewal costs
+- Any recurring costs tied to subtasks that will increase if the project is delayed
+
+For each identified cost, provide:
+- costType: category (e.g., "Rental Extension", "License Renewal", "Standby Charges", "Insurance", "Permit Renewal", "Equipment Idle", "Material Escalation", "Labor Extension", "Site Costs")
+- title: concise title
+- description: detailed explanation of why this cost is expected and how it relates to the delay
+- estimatedAmount: estimated AED amount
+- triggerDate: ISO date string when cost will be triggered (or null if ongoing)
+- urgency: "Low"|"Medium"|"High"|"Critical"
+- relatedStageName: name of the related stage (if applicable)
+- relatedSubTaskName: name of the related subtask (if applicable)
+
+Return a JSON object with key "forecasts" containing an array of cost forecast items. Only include genuinely relevant forecasts based on the project data — do not fabricate. If the project has no delays or cost risks, return an empty array.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    messages: [{ role: "user", content: prompt }],
+    response_format: { type: "json_object" },
+    max_completion_tokens: 3000,
+  });
+
+  const parsed = JSON.parse(response.choices[0]?.message?.content || '{"forecasts":[]}');
+  return parsed.forecasts || [];
+}

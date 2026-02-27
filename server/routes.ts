@@ -7,9 +7,9 @@ import { z } from "zod";
 import type { AppRole } from "@shared/schema";
 import { runSlaCheck, updateSubtaskSlaStatuses } from "./sla-engine";
 import { sendStatusChangeEmail, sendTaskAssignmentEmail, createApprovalToken } from "./email-service";
-import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis, generateMonthlyReport, parseActionFromText } from "./ai-service";
+import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis, generateMonthlyReport, parseActionFromText, generateCostForecasts } from "./ai-service";
 import { users } from "@shared/models/auth";
-import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments, systemSettings, emailApprovalTokens, changeRequests, insertChangeRequestSchema, ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, type PermissionKey } from "@shared/schema";
+import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments, systemSettings, emailApprovalTokens, changeRequests, costForecasts, insertChangeRequestSchema, ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, type PermissionKey } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -2284,6 +2284,140 @@ export async function registerRoutes(
       res.json({ message: "Change request deleted" });
     } catch (err) {
       res.status(500).json({ message: "Failed to delete change request" });
+    }
+  });
+
+  // ─── Cost Forecasts (AI-powered) ───
+  app.get("/api/projects/:projectId/cost-forecasts", isAuthenticated, async (req: any, res) => {
+    try {
+      const projectId = Number(req.params.projectId);
+      const forecasts = await storage.getProjectCostForecasts(projectId);
+      res.json(forecasts);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to fetch cost forecasts" });
+    }
+  });
+
+  app.post("/api/projects/:projectId/cost-forecasts/generate", isAuthenticated, async (req: any, res) => {
+    try {
+      const projectId = Number(req.params.projectId);
+      const project = await storage.getProject(projectId);
+      if (!project) return res.status(404).json({ message: "Project not found" });
+
+      const aiForecasts = await generateCostForecasts(project);
+      const created = [];
+
+      for (const fc of aiForecasts) {
+        const stageMatch = fc.relatedStageName
+          ? (project.stages || []).find(s => s.name === fc.relatedStageName)
+          : undefined;
+        const subTaskMatch = fc.relatedSubTaskName && stageMatch
+          ? (stageMatch.subTasks || []).find(t => t.name === fc.relatedSubTaskName)
+          : undefined;
+
+        const forecast = await storage.createCostForecast({
+          projectId,
+          stageId: stageMatch?.id || null,
+          subTaskId: subTaskMatch?.id || null,
+          costType: fc.costType,
+          title: fc.title,
+          description: fc.description,
+          estimatedAmount: String(fc.estimatedAmount),
+          triggerDate: fc.triggerDate ? new Date(fc.triggerDate) : null,
+          urgency: fc.urgency,
+          status: "Pending",
+        });
+        created.push(forecast);
+      }
+
+      const { userId, userName } = getUserInfo(req);
+      await storage.createActivityLog({
+        userId,
+        userName,
+        action: "generate",
+        entityType: "cost_forecast",
+        entityId: projectId,
+        details: `AI generated ${created.length} cost forecasts for project "${project.name}"`,
+      });
+
+      if (created.length > 0) {
+        await storage.createNotification({
+          userId,
+          type: "Cost Forecast",
+          title: "AI Cost Forecasts Generated",
+          message: `${created.length} potential upcoming costs identified for "${project.name}". Review and approve to add to financial impacts.`,
+          link: `/projects/${projectId}`,
+        });
+      }
+
+      res.json(created);
+    } catch (err) {
+      console.error("Cost forecast generation error:", err);
+      res.status(500).json({ message: "Failed to generate cost forecasts" });
+    }
+  });
+
+  app.put("/api/cost-forecasts/:id/approve", isAuthenticated, async (req: any, res) => {
+    try {
+      const id = Number(req.params.id);
+      const { userId, userName } = getUserInfo(req);
+      const forecasts = await db.select().from(costForecasts).where(eq(costForecasts.id, id));
+      const forecast = forecasts[0];
+      if (!forecast) return res.status(404).json({ message: "Cost forecast not found" });
+      if (forecast.status !== "Pending") return res.status(400).json({ message: "Forecast already processed" });
+
+      const fi = await storage.createFinancialImpact(forecast.projectId, {
+        impactType: forecast.costType,
+        totalCost: forecast.estimatedAmount,
+        description: `[AI Forecast] ${forecast.title}: ${forecast.description}`,
+        isRecoverable: false,
+        stageId: forecast.stageId,
+      });
+
+      const updated = await storage.updateCostForecast(id, {
+        status: "Approved",
+        approvedBy: userId,
+        approvedByName: userName,
+        approvedAt: new Date(),
+        financialImpactId: fi.id,
+      });
+
+      await storage.createActivityLog({
+        userId,
+        userName,
+        action: "approve",
+        entityType: "cost_forecast",
+        entityId: id,
+        details: `Approved cost forecast "${forecast.title}" (AED ${forecast.estimatedAmount}) → Financial Impact #${fi.id}`,
+      });
+
+      res.json({ forecast: updated, financialImpact: fi });
+    } catch (err) {
+      console.error("Cost forecast approval error:", err);
+      res.status(500).json({ message: "Failed to approve cost forecast" });
+    }
+  });
+
+  app.put("/api/cost-forecasts/:id/dismiss", isAuthenticated, async (req: any, res) => {
+    try {
+      const id = Number(req.params.id);
+      const { userId, userName } = getUserInfo(req);
+      const { reason } = req.body;
+      const updated = await storage.updateCostForecast(id, {
+        status: "Dismissed",
+        dismissedReason: reason || null,
+      });
+      await storage.createActivityLog({
+        userId,
+        userName,
+        action: "dismiss",
+        entityType: "cost_forecast",
+        entityId: id,
+        details: `Dismissed cost forecast "${updated.title}"${reason ? `: ${reason}` : ""}`,
+      });
+      res.json(updated);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to dismiss cost forecast" });
     }
   });
 

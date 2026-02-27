@@ -61,6 +61,9 @@ import {
   type ChangeRequest,
   type InsertChangeRequest,
   type DashboardWidget,
+  costForecasts,
+  type CostForecast,
+  type InsertCostForecast,
 } from "@shared/schema";
 import { users } from "@shared/models/auth";
 import { eq, desc, sql, and } from "drizzle-orm";
@@ -144,6 +147,10 @@ export interface IStorage {
 
   getUserDashboardWidgets(userId: string): Promise<DashboardWidget[]>;
   saveUserDashboardWidgets(userId: string, widgets: { widgetType: string; position: number; visible: boolean }[]): Promise<DashboardWidget[]>;
+
+  getProjectCostForecasts(projectId: number): Promise<CostForecast[]>;
+  createCostForecast(data: InsertCostForecast): Promise<CostForecast>;
+  updateCostForecast(id: number, updates: Partial<CostForecast>): Promise<CostForecast>;
 
   getAllRoles(): Promise<CustomRole[]>;
   createRole(data: { name: string; displayName: string; description?: string }): Promise<CustomRole>;
@@ -699,6 +706,24 @@ export class DatabaseStorage implements IStorage {
 
   async deleteChangeRequest(id: number): Promise<void> {
     await db.delete(changeRequests).where(eq(changeRequests.id, id));
+  }
+
+  async getProjectCostForecasts(projectId: number): Promise<CostForecast[]> {
+    return await db.select().from(costForecasts).where(eq(costForecasts.projectId, projectId)).orderBy(desc(costForecasts.createdAt));
+  }
+
+  async createCostForecast(data: InsertCostForecast): Promise<CostForecast> {
+    const [created] = await db.insert(costForecasts).values(data).returning();
+    return created;
+  }
+
+  async updateCostForecast(id: number, updates: Partial<CostForecast>): Promise<CostForecast> {
+    const [updated] = await db
+      .update(costForecasts)
+      .set(updates)
+      .where(eq(costForecasts.id, id))
+      .returning();
+    return updated;
   }
 
   async getUserDashboardWidgets(userId: string): Promise<DashboardWidget[]> {
