@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useStakeholders, useCreateStakeholder, useUpdateStakeholder, useDeleteStakeholder } from "@/hooks/use-stakeholders";
-import { Plus, Search, Building, Mail, Phone, Pencil, Trash2 } from "lucide-react";
+import { Plus, Search, Building, Mail, Phone, Pencil, Trash2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -49,12 +49,49 @@ export default function Stakeholders() {
           <p className="text-muted-foreground mt-1">Directory of project sponsors, owners, contractors, and vendors.</p>
         </div>
 
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button className="rounded-xl px-6" data-testid="button-add-stakeholder">
-              <Plus className="w-4 h-4 mr-2" /> Add Stakeholder
-            </Button>
-          </DialogTrigger>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="button-export-csv"
+            onClick={() => {
+              if (!stakeholders || stakeholders.length === 0) return;
+              const escape = (val: string) => {
+                if (val.includes(",") || val.includes('"') || val.includes("\n")) {
+                  return '"' + val.replace(/"/g, '""') + '"';
+                }
+                return val;
+              };
+              const headers = ["Name", "Role", "Type", "Email", "Phone", "Department"];
+              const rows = stakeholders.map(s => [
+                s.name,
+                s.role,
+                s.type,
+                s.email || "",
+                s.phone || "",
+                s.department || "",
+              ]);
+              const csvContent = [headers.map(escape).join(","), ...rows.map(r => r.map(escape).join(","))].join("\n");
+              const bom = "\uFEFF";
+              const blob = new Blob([bom + csvContent], { type: "text/csv;charset=utf-8;" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `stakeholders_${new Date().toISOString().split("T")[0]}.csv`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            disabled={!stakeholders || stakeholders.length === 0}
+          >
+            <Download className="w-4 h-4 mr-2" />
+            Export CSV
+          </Button>
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogTrigger asChild>
+              <Button className="rounded-xl px-6" data-testid="button-add-stakeholder">
+                <Plus className="w-4 h-4 mr-2" /> Add Stakeholder
+              </Button>
+            </DialogTrigger>
           <DialogContent className="max-w-md rounded-2xl">
             <DialogHeader><DialogTitle className="text-2xl font-bold">New Stakeholder</DialogTitle></DialogHeader>
             <StakeholderForm
@@ -68,6 +105,7 @@ export default function Stakeholders() {
             />
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <div className="bg-card rounded-2xl border shadow-sm p-2 flex items-center gap-2 max-w-md">

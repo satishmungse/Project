@@ -28,6 +28,8 @@ import Admin from "@/pages/admin";
 import Reports from "@/pages/reports";
 import AIInsights from "@/pages/ai-insights";
 import Timeline from "@/pages/timeline";
+import Forecasting from "@/pages/forecasting";
+import Resources from "@/pages/resources";
 
 function Router() {
   return (
@@ -37,9 +39,11 @@ function Router() {
       <Route path="/projects" component={ProjectsList}/>
       <Route path="/projects/:id" component={ProjectDetails}/>
       <Route path="/stakeholders" component={Stakeholders}/>
+      <Route path="/resources" component={Resources}/>
       <Route path="/alerts" component={Alerts}/>
       <Route path="/reports" component={Reports}/>
       <Route path="/timeline" component={Timeline}/>
+      <Route path="/forecasting" component={Forecasting}/>
       <Route path="/ai-insights" component={AIInsights}/>
       <Route path="/admin" component={Admin}/>
       <Route component={NotFound} />

@@ -364,7 +364,7 @@ export default function Reports() {
       </div>
 
       <Tabs defaultValue="sla" className="space-y-6">
-        <TabsList className="bg-card border" data-testid="tabs-reports">
+        <TabsList className="bg-card border flex-wrap sm:flex-nowrap" data-testid="tabs-reports">
           <TabsTrigger value="sla" data-testid="tab-sla-compliance">SLA Compliance</TabsTrigger>
           <TabsTrigger value="financial" data-testid="tab-financial-summary">Financial Summary</TabsTrigger>
           <TabsTrigger value="stakeholder" data-testid="tab-stakeholder-performance">Stakeholder Performance</TabsTrigger>
@@ -411,7 +411,7 @@ export default function Reports() {
           </div>
 
           <Card>
-            <CardContent className="p-0">
+            <CardContent className="p-0 overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -492,7 +492,7 @@ export default function Reports() {
           </div>
 
           <Card>
-            <CardContent className="p-0">
+            <CardContent className="p-0 overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -525,7 +525,7 @@ export default function Reports() {
 
         <TabsContent value="stakeholder" className="space-y-6">
           <Card>
-            <CardContent className="p-0">
+            <CardContent className="p-0 overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>

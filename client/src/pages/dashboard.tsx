@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useDashboardStats } from "@/hooks/use-dashboard";
 import { useProjects } from "@/hooks/use-projects";
 import { useStakeholders } from "@/hooks/use-stakeholders";
@@ -9,11 +9,28 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertTriangle, Briefcase, Activity, Wallet, Clock, Users, ChevronRight, Building2, Banknote, Filter, X } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { AlertTriangle, Briefcase, Activity, Wallet, Clock, Users, ChevronRight, Building2, Banknote, Filter, X, SlidersHorizontal, ArrowUp, ArrowDown, Eye, EyeOff, Table2 } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from "recharts";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 import { Link } from "wouter";
 import { format } from "date-fns";
-import type { ProjectWithDetails, Stakeholder } from "@shared/schema";
+import type { ProjectWithDetails, Stakeholder, DashboardWidget } from "@shared/schema";
+
+const WIDGET_TYPES = [
+  { id: "kpi_cards", label: "KPI Cards", icon: Briefcase },
+  { id: "filter_bar", label: "Filters", icon: Filter },
+  { id: "rag_chart", label: "RAG Chart", icon: Activity },
+  { id: "status_chart", label: "Status Chart", icon: Briefcase },
+  { id: "projects_at_risk", label: "Projects at Risk", icon: AlertTriangle },
+  { id: "delayed_stakeholders", label: "Delayed Stakeholders", icon: Users },
+  { id: "project_table", label: "Projects Table", icon: Table2 },
+  { id: "stakeholder_table", label: "Stakeholders Table", icon: Users },
+];
+
+const DEFAULT_WIDGETS = WIDGET_TYPES.map((w, i) => ({ widgetType: w.id, position: i, visible: true }));
 
 interface StakeholderSummary {
   stakeholder: Stakeholder;
@@ -302,6 +319,7 @@ function StakeholderDashboard({ projects, stakeholders, isLoading }: { projects:
 }
 
 export default function Dashboard() {
+  const queryClient = useQueryClient();
   const { data: stats, isLoading } = useDashboardStats();
   const { data: projects, isLoading: projectsLoading } = useProjects();
   const { data: stakeholders, isLoading: stakeholdersLoading } = useStakeholders();
@@ -310,6 +328,57 @@ export default function Dashboard() {
   const [priorityFilter, setPriorityFilter] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [ragFilter, setRagFilter] = useState<string>("");
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+
+  const { data: savedWidgets } = useQuery<DashboardWidget[]>({
+    queryKey: ['/api/dashboard/widgets'],
+  });
+
+  const [widgetConfig, setWidgetConfig] = useState(DEFAULT_WIDGETS);
+
+  useEffect(() => {
+    if (savedWidgets && Array.isArray(savedWidgets)) {
+      if (savedWidgets.length === 0) return;
+      const merged = DEFAULT_WIDGETS.map(dw => {
+        const saved = savedWidgets.find((sw: any) => sw.widgetType === dw.widgetType);
+        return saved ? { widgetType: saved.widgetType, position: saved.position, visible: saved.visible ?? true } : dw;
+      });
+      merged.sort((a, b) => a.position - b.position);
+      setWidgetConfig(merged);
+    }
+  }, [savedWidgets]);
+
+  const saveWidgetsMutation = useMutation({
+    mutationFn: (widgets: typeof DEFAULT_WIDGETS) => apiRequest("PUT", "/api/dashboard/widgets", widgets),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['/api/dashboard/widgets'] }),
+  });
+
+  const toggleWidget = useCallback((widgetType: string) => {
+    setWidgetConfig(prev => {
+      const next = prev.map(w => w.widgetType === widgetType ? { ...w, visible: !w.visible } : w);
+      saveWidgetsMutation.mutate(next);
+      return next;
+    });
+  }, [saveWidgetsMutation]);
+
+  const moveWidget = useCallback((widgetType: string, direction: "up" | "down") => {
+    setWidgetConfig(prev => {
+      const idx = prev.findIndex(w => w.widgetType === widgetType);
+      if (idx < 0) return prev;
+      const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= prev.length) return prev;
+      const next = [...prev];
+      [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+      const reindexed = next.map((w, i) => ({ ...w, position: i }));
+      saveWidgetsMutation.mutate(reindexed);
+      return reindexed;
+    });
+  }, [saveWidgetsMutation]);
+
+  const isWidgetVisible = useCallback((id: string) => {
+    const w = widgetConfig.find(w => w.widgetType === id);
+    return w ? w.visible : true;
+  }, [widgetConfig]);
 
   const businessUnits = useMemo(() => {
     if (!projects) return [];
@@ -376,11 +445,49 @@ export default function Dashboard() {
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-display font-bold text-foreground tracking-tight">Dashboard</h1>
-        <p className="text-xs text-muted-foreground">Overview of infrastructure projects, SLA compliance, and financial impacts</p>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl font-display font-bold text-foreground tracking-tight">Dashboard</h1>
+          <p className="text-xs text-muted-foreground">Overview of infrastructure projects, SLA compliance, and financial impacts</p>
+        </div>
+        <Sheet open={customizeOpen} onOpenChange={setCustomizeOpen}>
+          <SheetTrigger asChild>
+            <Button variant="outline" size="sm" data-testid="button-customize-dashboard">
+              <SlidersHorizontal className="w-4 h-4 mr-1.5" />
+              Customize
+            </Button>
+          </SheetTrigger>
+          <SheetContent className="w-80">
+            <SheetHeader>
+              <SheetTitle>Customize Dashboard</SheetTitle>
+            </SheetHeader>
+            <div className="mt-4 space-y-1">
+              {widgetConfig.map((wc, idx) => {
+                const wt = WIDGET_TYPES.find(w => w.id === wc.widgetType);
+                if (!wt) return null;
+                const IconComp = wt.icon;
+                return (
+                  <div key={wc.widgetType} className={`flex items-center gap-2 p-2.5 rounded-lg border ${wc.visible ? 'bg-muted/30 border-border' : 'bg-muted/10 border-transparent opacity-60'}`}>
+                    <IconComp className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                    <span className="text-sm font-medium flex-1 truncate">{wt.label}</span>
+                    <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => moveWidget(wc.widgetType, "up")} disabled={idx === 0} data-testid={`button-move-up-${wc.widgetType}`}>
+                        <ArrowUp className="w-3 h-3" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => moveWidget(wc.widgetType, "down")} disabled={idx === widgetConfig.length - 1} data-testid={`button-move-down-${wc.widgetType}`}>
+                        <ArrowDown className="w-3 h-3" />
+                      </Button>
+                      <Switch checked={wc.visible} onCheckedChange={() => toggleWidget(wc.widgetType)} data-testid={`toggle-widget-${wc.widgetType}`} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </SheetContent>
+        </Sheet>
       </div>
 
+      {isWidgetVisible("kpi_cards") && (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <StatsCard 
           title="Projects" 
@@ -421,7 +528,9 @@ export default function Dashboard() {
           data-testid="stat-penalties-recovered"
         />
       </div>
+      )}
 
+      {isWidgetVisible("filter_bar") && (
       <Card className="rounded-xl border border-border bg-card shadow-sm" data-testid="filter-bar">
         <CardContent className="p-3">
           <div className="flex items-center gap-3 flex-wrap">
@@ -430,7 +539,7 @@ export default function Dashboard() {
               <span className="text-xs font-medium">Filters</span>
             </div>
             <Select value={businessUnitFilter} onValueChange={setBusinessUnitFilter}>
-              <SelectTrigger className="w-[160px] text-xs" data-testid="filter-business-unit">
+              <SelectTrigger className="w-full sm:w-[160px] text-xs" data-testid="filter-business-unit">
                 <SelectValue placeholder="Business Unit" />
               </SelectTrigger>
               <SelectContent>
@@ -440,7 +549,7 @@ export default function Dashboard() {
               </SelectContent>
             </Select>
             <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-              <SelectTrigger className="w-[130px] text-xs" data-testid="filter-priority">
+              <SelectTrigger className="w-full sm:w-[130px] text-xs" data-testid="filter-priority">
                 <SelectValue placeholder="Priority" />
               </SelectTrigger>
               <SelectContent>
@@ -451,7 +560,7 @@ export default function Dashboard() {
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[140px] text-xs" data-testid="filter-status">
+              <SelectTrigger className="w-full sm:w-[140px] text-xs" data-testid="filter-status">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -463,7 +572,7 @@ export default function Dashboard() {
               </SelectContent>
             </Select>
             <Select value={ragFilter} onValueChange={setRagFilter}>
-              <SelectTrigger className="w-[120px] text-xs" data-testid="filter-rag">
+              <SelectTrigger className="w-full sm:w-[120px] text-xs" data-testid="filter-rag">
                 <SelectValue placeholder="RAG" />
               </SelectTrigger>
               <SelectContent>
@@ -486,8 +595,10 @@ export default function Dashboard() {
           </div>
         </CardContent>
       </Card>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {isWidgetVisible("rag_chart") && (
         <Card className="rounded-xl border border-border bg-card shadow-sm overflow-visible">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
@@ -521,7 +632,9 @@ export default function Dashboard() {
             </ResponsiveContainer>
           </CardContent>
         </Card>
+        )}
 
+        {isWidgetVisible("status_chart") && (
         <Card className="rounded-xl border border-border bg-card shadow-sm overflow-visible">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
@@ -543,10 +656,12 @@ export default function Dashboard() {
             </ResponsiveContainer>
           </CardContent>
         </Card>
+        )}
       </div>
 
       {filteredProjects.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {isWidgetVisible("projects_at_risk") && (
           <Card className="rounded-xl border border-border bg-card shadow-sm">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
@@ -596,7 +711,9 @@ export default function Dashboard() {
               })()}
             </CardContent>
           </Card>
+          )}
 
+          {isWidgetVisible("delayed_stakeholders") && (
           <Card className="rounded-xl border border-border bg-card shadow-sm">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
@@ -642,28 +759,39 @@ export default function Dashboard() {
               })()}
             </CardContent>
           </Card>
+          )}
         </div>
       )}
 
+      {(isWidgetVisible("project_table") || isWidgetVisible("stakeholder_table")) && (
       <Tabs defaultValue="projects" className="w-full">
         <TabsList className="bg-card border border-border p-1 rounded-lg" data-testid="tabs-dashboard">
+          {isWidgetVisible("project_table") && (
           <TabsTrigger value="projects" className="rounded-md px-5 py-2 text-xs font-medium data-[state=active]:bg-violet-100 data-[state=active]:text-violet-700 data-[state=active]:shadow-none transition-all" data-testid="tab-dashboard-projects">
             <Briefcase className="w-3.5 h-3.5 mr-1.5" />
             Project-wise
           </TabsTrigger>
+          )}
+          {isWidgetVisible("stakeholder_table") && (
           <TabsTrigger value="stakeholders" className="rounded-md px-5 py-2 text-xs font-medium data-[state=active]:bg-violet-100 data-[state=active]:text-violet-700 data-[state=active]:shadow-none transition-all" data-testid="tab-dashboard-stakeholders">
             <Users className="w-3.5 h-3.5 mr-1.5" />
             Stakeholder-wise
           </TabsTrigger>
+          )}
         </TabsList>
 
+        {isWidgetVisible("project_table") && (
         <TabsContent value="projects" className="mt-4">
           <ProjectDashboard projects={filteredProjects} isLoading={projectsLoading} />
         </TabsContent>
+        )}
+        {isWidgetVisible("stakeholder_table") && (
         <TabsContent value="stakeholders" className="mt-4">
           <StakeholderDashboard projects={filteredProjects} stakeholders={stakeholders || []} isLoading={stakeholdersLoading || projectsLoading} />
         </TabsContent>
+        )}
       </Tabs>
+      )}
     </div>
   );
 }

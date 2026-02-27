@@ -1,4 +1,4 @@
-import { Briefcase, FolderKanban, LayoutDashboard, Users, AlertTriangle, ShieldCheck, BarChart3, LogOut, Bell, CheckCheck, Sparkles, Home, GanttChart } from "lucide-react";
+import { Briefcase, FolderKanban, LayoutDashboard, Users, Users2, AlertTriangle, ShieldCheck, BarChart3, LogOut, Bell, CheckCheck, Sparkles, Home, GanttChart, TrendingUp } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -29,9 +29,11 @@ const NAV_ICON_COLORS: Record<string, string> = {
   "Dashboard": "text-sky-400",
   "Projects": "text-emerald-400",
   "Stakeholders": "text-amber-400",
+  "Resources": "text-indigo-400",
   "Alerts": "text-rose-400",
   "Reports": "text-teal-400",
   "Timeline": "text-cyan-400",
+  "Forecasting": "text-indigo-400",
   "AI Insights": "text-fuchsia-400",
   "Admin Panel": "text-orange-400",
 };
@@ -41,9 +43,11 @@ const mainNav = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Projects", url: "/projects", icon: FolderKanban },
   { title: "Stakeholders", url: "/stakeholders", icon: Users },
+  { title: "Resources", url: "/resources", icon: Users2 },
   { title: "Alerts", url: "/alerts", icon: AlertTriangle },
   { title: "Reports", url: "/reports", icon: BarChart3 },
   { title: "Timeline", url: "/timeline", icon: GanttChart },
+  { title: "Forecasting", url: "/forecasting", icon: TrendingUp },
   { title: "AI Insights", url: "/ai-insights", icon: Sparkles },
 ];
 

@@ -564,6 +564,48 @@ export default function ProjectsList() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="button-export-csv"
+            onClick={() => {
+              if (!projects || projects.length === 0) return;
+              const escape = (val: string) => {
+                if (val.includes(",") || val.includes('"') || val.includes("\n")) {
+                  return '"' + val.replace(/"/g, '""') + '"';
+                }
+                return val;
+              };
+              const headers = ["Project ID", "Name", "Business Unit", "Type", "Priority", "Status", "RAG", "Budget", "Actual Cost", "% Complete", "Start Date", "End Date"];
+              const rows = projects.map(p => [
+                p.projectId,
+                p.name,
+                p.businessUnit,
+                p.projectType,
+                p.priority,
+                p.status,
+                p.ragStatus,
+                String(p.approvedBudget || "0"),
+                String(p.actualCost || "0"),
+                String(p.percentComplete || 0),
+                p.plannedStartDate ? format(new Date(p.plannedStartDate), "yyyy-MM-dd") : "",
+                p.plannedEndDate ? format(new Date(p.plannedEndDate), "yyyy-MM-dd") : "",
+              ]);
+              const csvContent = [headers.map(escape).join(","), ...rows.map(r => r.map(escape).join(","))].join("\n");
+              const bom = "\uFEFF";
+              const blob = new Blob([bom + csvContent], { type: "text/csv;charset=utf-8;" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `projects_${format(new Date(), "yyyy-MM-dd")}.csv`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            disabled={!projects || projects.length === 0}
+          >
+            <Download className="w-4 h-4 mr-2" />
+            Export CSV
+          </Button>
           <ImportProjectsDialog />
           <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
@@ -683,7 +725,7 @@ export default function ProjectsList() {
           {[1,2,3,4,5,6].map(i => <Skeleton key={i} className="h-64 rounded-2xl" />)}
         </div>
       ) : viewMode === "grid" ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {filtered?.map(project => (
             <Link key={project.id} href={`/projects/${project.id}`}>
               <div className="group cursor-pointer bg-card hover-elevate rounded-2xl border p-6 transition-all duration-300 flex flex-col h-full" data-testid={`card-project-${project.id}`}>

@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from "@/hooks/use-toast";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X, FileText, Plus, Trash2, Database, AlertTriangle, Pencil, KeyRound, Settings, Bell, BellOff } from "lucide-react";
+import { Shield, Users, Activity, Search, Filter, UserPlus, Mail, User, Lock, Check, X, FileText, Plus, Trash2, Database, AlertTriangle, Pencil, KeyRound, Settings, Bell, BellOff, Download } from "lucide-react";
 import { format } from "date-fns";
 import type { UserWithRole, AppRole, ActivityLog, ProjectTemplate } from "@shared/schema";
 
@@ -727,6 +727,24 @@ function UserManagement() {
   );
 }
 
+function downloadCsv(filename: string, headers: string[], rows: string[][]) {
+  const escape = (val: string) => {
+    if (val.includes(",") || val.includes('"') || val.includes("\n")) {
+      return '"' + val.replace(/"/g, '""') + '"';
+    }
+    return val;
+  };
+  const csvContent = [headers.map(escape).join(","), ...rows.map(r => r.map(escape).join(","))].join("\n");
+  const bom = "\uFEFF";
+  const blob = new Blob([bom + csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 function ActivityLogs() {
   const [actionFilter, setActionFilter] = useState<string>("all");
   const [entityFilter, setEntityFilter] = useState<string>("all");
@@ -770,12 +788,36 @@ function ActivityLogs() {
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="font-display flex items-center gap-2 text-foreground">
-          <Activity className="w-5 h-5 text-primary" />
-          Activity Logs
-        </CardTitle>
-        <CardDescription>{logs?.length || 0} total events recorded</CardDescription>
+      <CardHeader className="flex flex-row items-center justify-between gap-4 flex-wrap">
+        <div>
+          <CardTitle className="font-display flex items-center gap-2 text-foreground">
+            <Activity className="w-5 h-5 text-primary" />
+            Activity Logs
+          </CardTitle>
+          <CardDescription>{logs?.length || 0} total events recorded</CardDescription>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          data-testid="button-export-csv"
+          onClick={() => {
+            if (!logs || logs.length === 0) return;
+            const headers = ["Date", "User", "Action", "Entity Type", "Entity ID", "Details"];
+            const rows = logs.map(log => [
+              log.createdAt ? format(new Date(log.createdAt), "yyyy-MM-dd HH:mm:ss") : "",
+              log.userName || "",
+              log.action,
+              log.entityType,
+              log.entityId != null ? String(log.entityId) : "",
+              log.details || "",
+            ]);
+            downloadCsv(`audit_trail_${format(new Date(), "yyyy-MM-dd")}.csv`, headers, rows);
+          }}
+          disabled={!logs || logs.length === 0}
+        >
+          <Download className="w-4 h-4 mr-2" />
+          Export CSV
+        </Button>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex flex-wrap items-end gap-4">

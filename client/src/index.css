@@ -121,3 +121,18 @@
   .bg-danger { background-color: hsl(var(--status-danger)); }
   .bg-info { background-color: hsl(var(--status-info)); }
 }
+
+@media (max-width: 640px) {
+  button:not([class*="h-5"]):not([class*="h-6"]):not([class*="h-3"]),
+  a[role="button"],
+  [role="button"],
+  input:not([type="hidden"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    min-height: 44px;
+  }
+
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+}

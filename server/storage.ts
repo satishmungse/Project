@@ -50,6 +50,11 @@ import {
   type Comment,
   type AppRole,
   type UserWithRole,
+  changeRequests,
+  dashboardWidgets,
+  type ChangeRequest,
+  type InsertChangeRequest,
+  type DashboardWidget,
 } from "@shared/schema";
 import { users } from "@shared/models/auth";
 import { eq, desc, sql, and } from "drizzle-orm";
@@ -125,6 +130,14 @@ export interface IStorage {
   getSystemSetting(key: string): Promise<string | null>;
   setSystemSetting(key: string, value: string, updatedBy?: string): Promise<void>;
   getAllSystemSettings(): Promise<Record<string, string>>;
+
+  getProjectChangeRequests(projectId: number): Promise<ChangeRequest[]>;
+  createChangeRequest(data: InsertChangeRequest): Promise<ChangeRequest>;
+  updateChangeRequest(id: number, updates: Partial<ChangeRequest>): Promise<ChangeRequest>;
+  deleteChangeRequest(id: number): Promise<void>;
+
+  getUserDashboardWidgets(userId: string): Promise<DashboardWidget[]>;
+  saveUserDashboardWidgets(userId: string, widgets: { widgetType: string; position: number; visible: boolean }[]): Promise<DashboardWidget[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -649,6 +662,39 @@ export class DatabaseStorage implements IStorage {
     const result: Record<string, string> = {};
     for (const row of rows) result[row.key] = row.value;
     return result;
+  }
+
+  async getProjectChangeRequests(projectId: number): Promise<ChangeRequest[]> {
+    return await db.select().from(changeRequests).where(eq(changeRequests.projectId, projectId)).orderBy(desc(changeRequests.createdAt));
+  }
+
+  async createChangeRequest(data: InsertChangeRequest): Promise<ChangeRequest> {
+    const [created] = await db.insert(changeRequests).values(data).returning();
+    return created;
+  }
+
+  async updateChangeRequest(id: number, updates: Partial<ChangeRequest>): Promise<ChangeRequest> {
+    const [updated] = await db
+      .update(changeRequests)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(changeRequests.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteChangeRequest(id: number): Promise<void> {
+    await db.delete(changeRequests).where(eq(changeRequests.id, id));
+  }
+
+  async getUserDashboardWidgets(userId: string): Promise<DashboardWidget[]> {
+    return await db.select().from(dashboardWidgets).where(eq(dashboardWidgets.userId, userId)).orderBy(dashboardWidgets.position);
+  }
+
+  async saveUserDashboardWidgets(userId: string, widgets: { widgetType: string; position: number; visible: boolean }[]): Promise<DashboardWidget[]> {
+    await db.delete(dashboardWidgets).where(eq(dashboardWidgets.userId, userId));
+    if (widgets.length === 0) return [];
+    const values = widgets.map(w => ({ userId, widgetType: w.widgetType, position: w.position, visible: w.visible }));
+    return await db.insert(dashboardWidgets).values(values).returning();
   }
 }
 

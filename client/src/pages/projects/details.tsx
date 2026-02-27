@@ -8,11 +8,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { RagBadge, StatusBadge, SeverityBadge, PriorityBadge } from "@/components/ui-badges";
 import { format, formatDistanceToNow, isToday, isYesterday } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send, ShieldAlert, ListChecks, ChevronDown, ChevronRight, Upload, Download, Paperclip, File, Copy, History } from "lucide-react";
+import { ArrowLeft, Building2, UserCircle, Calendar, AlertCircle, DollarSign, Clock, FileText, Plus, Pencil, Trash2, UserPlus, X, MessageSquare, Send, ShieldAlert, ListChecks, ChevronDown, ChevronRight, Upload, Download, Paperclip, File, Copy, History, GitPullRequest, Check, Ban } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import type { Comment, SubTask, ProjectRisk, ContractorPenalty, ProjectCost, ProjectAttachment, ActivityLog } from "@shared/schema";
+import type { Comment, SubTask, ProjectRisk, ContractorPenalty, ProjectCost, ProjectAttachment, ActivityLog, ChangeRequest } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -477,11 +477,11 @@ export default function ProjectDetails() {
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <Link href="/projects" className="inline-flex items-center text-sm font-medium text-muted-foreground hover:text-primary transition-colors">
           <ArrowLeft className="w-4 h-4 mr-2" /> Back to Projects
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Button variant="outline" size="sm" data-testid="button-clone-project" disabled={cloneProjectMutation.isPending}
             onClick={() => {
               if (confirm("Clone this project? A copy will be created with all stages and stakeholders.")) {
@@ -509,18 +509,18 @@ export default function ProjectDetails() {
 
       <div className="bg-card rounded-3xl border shadow-sm p-6 md:p-8 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-bl-[100px] -z-10" />
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-          <div className="space-y-2">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
+          <div className="space-y-2 min-w-0">
             <div className="flex items-center gap-3 flex-wrap">
               <Badge variant="secondary" className="px-3 py-1 text-sm font-bold bg-primary/10 text-primary">{project.projectId}</Badge>
               <RagBadge status={project.ragStatus} />
               <StatusBadge status={project.status} />
               <PriorityBadge priority={project.priority} />
             </div>
-            <h1 className="text-3xl md:text-4xl font-bold text-foreground tracking-tight">{project.name}</h1>
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-foreground tracking-tight break-words">{project.name}</h1>
             <p className="text-muted-foreground max-w-3xl">{project.description || "No description provided."}</p>
           </div>
-          <div className="bg-background rounded-2xl p-6 border shadow-lg shadow-black/5 text-center min-w-[220px]">
+          <div className="bg-background rounded-2xl p-6 border shadow-lg shadow-black/5 text-center w-full lg:min-w-[220px] lg:w-auto">
             <p className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-1">Budget</p>
             <p className="text-2xl font-bold text-foreground" data-testid="text-approved-budget">
               AED {Number(project.approvedBudget).toLocaleString()}
@@ -541,8 +541,8 @@ export default function ProjectDetails() {
       </div>
 
       <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="bg-card border shadow-sm p-1 rounded-xl w-full flex overflow-x-auto justify-start h-auto">
-          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Costs", "Attachments", "Alerts", "Comments", "Activity"].map(tab => (
+        <TabsList className="bg-card border shadow-sm p-1 rounded-xl w-full flex overflow-x-auto flex-nowrap justify-start h-auto">
+          {["Overview", "Stakeholders", "Stages & SLAs", "Risk Register", "Penalties", "Financial Impact", "Costs", "Change Requests", "Attachments", "Alerts", "Comments", "Activity"].map(tab => (
             <TabsTrigger
               key={tab}
               value={tab.toLowerCase().replace(/ & /g, '-').replace(/ /g, '-')}
@@ -910,6 +910,10 @@ export default function ProjectDetails() {
 
         <TabsContent value="comments" className="mt-6">
           <CommentsSection projectId={id} />
+        </TabsContent>
+
+        <TabsContent value="change-requests" className="mt-6">
+          <ChangeRequestsSection projectId={id} userRole={roleData?.role || "viewer"} />
         </TabsContent>
 
         <TabsContent value="activity" className="mt-6">
@@ -2536,6 +2540,279 @@ function ActivitySection({ projectId }: { projectId: number }) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function ChangeRequestsSection({ projectId, userRole }: { projectId: number; userRole: string }) {
+  const queryClient = useQueryClient();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [detailCr, setDetailCr] = useState<ChangeRequest | null>(null);
+  const [approveAction, setApproveAction] = useState<{ id: number; status: string } | null>(null);
+  const [approverNotes, setApproverNotes] = useState("");
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+
+  const [formTitle, setFormTitle] = useState("");
+  const [formDesc, setFormDesc] = useState("");
+  const [formType, setFormType] = useState("Scope");
+  const [formPriority, setFormPriority] = useState("Medium");
+  const [formCost, setFormCost] = useState("");
+  const [formDays, setFormDays] = useState("");
+  const [formJustification, setFormJustification] = useState("");
+
+  const canApprove = userRole === "admin" || userRole === "pmo_manager";
+  const isAdmin = userRole === "admin";
+
+  const { data: crs = [], isLoading } = useQuery<ChangeRequest[]>({
+    queryKey: ['/api/projects', projectId, 'change-requests'],
+    queryFn: () => fetch(`/api/projects/${projectId}/change-requests`, { credentials: 'include' }).then(r => r.json()),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (data: any) => apiRequest("POST", `/api/projects/${projectId}/change-requests`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId, 'change-requests'] });
+      setCreateOpen(false);
+      resetForm();
+    },
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: ({ id, status, approverNotes }: { id: number; status: string; approverNotes: string }) =>
+      apiRequest("PUT", `/api/change-requests/${id}/approve`, { status, approverNotes }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId, 'change-requests'] });
+      setApproveAction(null);
+      setApproverNotes("");
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => apiRequest("DELETE", `/api/change-requests/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId, 'change-requests'] });
+      setDeleteId(null);
+    },
+  });
+
+  function resetForm() {
+    setFormTitle(""); setFormDesc(""); setFormType("Scope"); setFormPriority("Medium");
+    setFormCost(""); setFormDays(""); setFormJustification("");
+  }
+
+  const statusColors: Record<string, string> = {
+    Draft: "bg-slate-100 text-slate-700",
+    Submitted: "bg-blue-100 text-blue-700",
+    "Under Review": "bg-amber-100 text-amber-700",
+    Approved: "bg-emerald-100 text-emerald-700",
+    Rejected: "bg-red-100 text-red-700",
+    Implemented: "bg-violet-100 text-violet-700",
+  };
+
+  const typeColors: Record<string, string> = {
+    Scope: "bg-purple-100 text-purple-700",
+    Budget: "bg-green-100 text-green-700",
+    Schedule: "bg-blue-100 text-blue-700",
+    Resource: "bg-orange-100 text-orange-700",
+  };
+
+  if (isLoading) return <div className="space-y-3">{[1,2,3].map(i => <Skeleton key={i} className="h-12 w-full" />)}</div>;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-lg font-semibold" data-testid="text-change-requests-title">Change Requests</h3>
+        <Dialog open={createOpen} onOpenChange={(o) => { setCreateOpen(o); if (!o) resetForm(); }}>
+          <DialogTrigger asChild>
+            <Button size="sm" data-testid="button-new-change-request"><Plus className="w-4 h-4 mr-1" /> New Change Request</Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>New Change Request</DialogTitle>
+              <DialogDescription>Submit a change request for this project</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div>
+                <Label>Title</Label>
+                <Input value={formTitle} onChange={e => setFormTitle(e.target.value)} placeholder="Change request title" data-testid="input-cr-title" />
+              </div>
+              <div>
+                <Label>Description</Label>
+                <Textarea value={formDesc} onChange={e => setFormDesc(e.target.value)} placeholder="Describe the change" data-testid="input-cr-description" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>Type</Label>
+                  <Select value={formType} onValueChange={setFormType}>
+                    <SelectTrigger data-testid="select-cr-type"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {["Scope", "Budget", "Schedule", "Resource"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Priority</Label>
+                  <Select value={formPriority} onValueChange={setFormPriority}>
+                    <SelectTrigger data-testid="select-cr-priority"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {["Critical", "High", "Medium", "Low"].map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>Cost Impact (AED)</Label>
+                  <Input type="number" value={formCost} onChange={e => setFormCost(e.target.value)} placeholder="0.00" data-testid="input-cr-cost" />
+                </div>
+                <div>
+                  <Label>Schedule Impact (days)</Label>
+                  <Input type="number" value={formDays} onChange={e => setFormDays(e.target.value)} placeholder="0" data-testid="input-cr-days" />
+                </div>
+              </div>
+              <div>
+                <Label>Justification</Label>
+                <Textarea value={formJustification} onChange={e => setFormJustification(e.target.value)} placeholder="Why is this change needed?" data-testid="input-cr-justification" />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button
+                onClick={() => createMutation.mutate({
+                  title: formTitle, description: formDesc, changeType: formType,
+                  priority: formPriority, impactOnCost: formCost || null, impactOnScheduleDays: formDays ? parseInt(formDays) : null,
+                  justification: formJustification || null,
+                })}
+                disabled={!formTitle || !formDesc || createMutation.isPending}
+                data-testid="button-submit-cr"
+              >
+                {createMutation.isPending ? "Submitting..." : "Submit"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {crs.length === 0 ? (
+        <div className="text-center py-12 bg-card rounded-xl border">
+          <GitPullRequest className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
+          <p className="text-muted-foreground" data-testid="text-no-change-requests">No change requests for this project</p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-muted-foreground">
+                <th className="pb-2 font-medium">Title</th>
+                <th className="pb-2 font-medium">Type</th>
+                <th className="pb-2 font-medium">Status</th>
+                <th className="pb-2 font-medium">Priority</th>
+                <th className="pb-2 font-medium">Cost Impact</th>
+                <th className="pb-2 font-medium">Schedule</th>
+                <th className="pb-2 font-medium">Requested By</th>
+                <th className="pb-2 font-medium">Date</th>
+                <th className="pb-2 font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {crs.map(cr => (
+                <tr key={cr.id} className="border-b hover:bg-muted/30 cursor-pointer" onClick={() => setDetailCr(cr)} data-testid={`row-cr-${cr.id}`}>
+                  <td className="py-3 font-medium max-w-[200px] truncate">{cr.title}</td>
+                  <td className="py-3"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${typeColors[cr.changeType] || ""}`}>{cr.changeType}</span></td>
+                  <td className="py-3"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColors[cr.status] || ""}`}>{cr.status}</span></td>
+                  <td className="py-3"><PriorityBadge priority={cr.priority} /></td>
+                  <td className="py-3">{cr.impactOnCost ? `AED ${parseFloat(cr.impactOnCost).toLocaleString()}` : "—"}</td>
+                  <td className="py-3">{cr.impactOnScheduleDays ? `${cr.impactOnScheduleDays}d` : "—"}</td>
+                  <td className="py-3 text-muted-foreground">{cr.requestedByName || "—"}</td>
+                  <td className="py-3 text-muted-foreground text-xs">{cr.createdAt ? format(new Date(cr.createdAt), 'MMM dd, yyyy') : ""}</td>
+                  <td className="py-3" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center gap-1">
+                      {canApprove && (cr.status === "Submitted" || cr.status === "Under Review") && (
+                        <>
+                          <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-600" onClick={() => setApproveAction({ id: cr.id, status: "Approved" })} data-testid={`button-approve-cr-${cr.id}`}><Check className="w-3.5 h-3.5" /></Button>
+                          <Button size="icon" variant="ghost" className="h-7 w-7 text-red-600" onClick={() => setApproveAction({ id: cr.id, status: "Rejected" })} data-testid={`button-reject-cr-${cr.id}`}><Ban className="w-3.5 h-3.5" /></Button>
+                        </>
+                      )}
+                      {isAdmin && (
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => setDeleteId(cr.id)} data-testid={`button-delete-cr-${cr.id}`}><Trash2 className="w-3.5 h-3.5" /></Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Dialog open={!!detailCr} onOpenChange={(o) => { if (!o) setDetailCr(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{detailCr?.title}</DialogTitle>
+            <DialogDescription>Change Request Details</DialogDescription>
+          </DialogHeader>
+          {detailCr && (
+            <div className="space-y-3 text-sm">
+              <div className="flex gap-2 flex-wrap">
+                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${typeColors[detailCr.changeType] || ""}`}>{detailCr.changeType}</span>
+                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColors[detailCr.status] || ""}`}>{detailCr.status}</span>
+                <PriorityBadge priority={detailCr.priority} />
+              </div>
+              <div><span className="font-medium text-muted-foreground">Description:</span><p className="mt-1">{detailCr.description}</p></div>
+              {detailCr.justification && <div><span className="font-medium text-muted-foreground">Justification:</span><p className="mt-1">{detailCr.justification}</p></div>}
+              <div className="grid grid-cols-2 gap-4">
+                <div><span className="font-medium text-muted-foreground">Cost Impact:</span><p>{detailCr.impactOnCost ? `AED ${parseFloat(detailCr.impactOnCost).toLocaleString()}` : "N/A"}</p></div>
+                <div><span className="font-medium text-muted-foreground">Schedule Impact:</span><p>{detailCr.impactOnScheduleDays ? `${detailCr.impactOnScheduleDays} days` : "N/A"}</p></div>
+              </div>
+              <div><span className="font-medium text-muted-foreground">Requested By:</span> {detailCr.requestedByName || detailCr.requestedBy}</div>
+              {detailCr.approvedByName && (
+                <div className="border-t pt-3 mt-3">
+                  <p className="font-medium text-muted-foreground mb-1">{detailCr.status === "Approved" ? "Approved" : "Reviewed"} by {detailCr.approvedByName}</p>
+                  {detailCr.approverNotes && <p className="text-muted-foreground italic">"{detailCr.approverNotes}"</p>}
+                  {detailCr.approvedAt && <p className="text-xs text-muted-foreground mt-1">{format(new Date(detailCr.approvedAt), 'MMM dd, yyyy HH:mm')}</p>}
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!approveAction} onOpenChange={(o) => { if (!o) { setApproveAction(null); setApproverNotes(""); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{approveAction?.status === "Approved" ? "Approve" : "Reject"} Change Request</DialogTitle>
+          </DialogHeader>
+          <div>
+            <Label>Notes (optional)</Label>
+            <Textarea value={approverNotes} onChange={e => setApproverNotes(e.target.value)} placeholder="Add your notes..." data-testid="input-approver-notes" />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setApproveAction(null); setApproverNotes(""); }}>Cancel</Button>
+            <Button
+              variant={approveAction?.status === "Approved" ? "default" : "destructive"}
+              onClick={() => approveAction && approveMutation.mutate({ id: approveAction.id, status: approveAction.status, approverNotes })}
+              disabled={approveMutation.isPending}
+              data-testid="button-confirm-approve"
+            >
+              {approveMutation.isPending ? "Processing..." : approveAction?.status === "Approved" ? "Approve" : "Reject"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!deleteId} onOpenChange={(o) => { if (!o) setDeleteId(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete Change Request</DialogTitle>
+            <DialogDescription>This action cannot be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteId(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={() => deleteId && deleteMutation.mutate(deleteId)} disabled={deleteMutation.isPending} data-testid="button-confirm-delete-cr">
+              {deleteMutation.isPending ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

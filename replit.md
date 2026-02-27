@@ -41,6 +41,12 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 27. **External Task Assignment** - Assign tasks to people without system access via email; they receive a secure link to view and update their task status without logging in
 28. **Email Notification Toggle** - Admin can enable/disable all email notifications from Settings tab in Admin panel; stored in system_settings table
 29. **Email Approval Actions** - Notification emails include action buttons (Acknowledge Alert, Resolve Alert, Start Task, Complete Task) allowing recipients to act directly from email without logging in; uses secure token-based links with 7-day expiry
+30. **Change Request Management** - Full CRUD for project-level change requests (Scope/Budget/Schedule/Resource) with approval workflow (Draft→Submitted→Under Review→Approved/Rejected→Implemented), approve/reject with notes, admin delete
+31. **Predictive Delay Forecasting** - Velocity-based stage completion predictions; calculates working-day velocity, estimated remaining days, risk levels (Low/Medium/High/Critical), predicted end dates; pie chart risk distribution
+32. **Resource Utilization Dashboard** - Per-stakeholder workload view: active projects, stages, tasks, delay days, utilization bar chart; type filter, search, overloaded toggle
+33. **Audit Trail CSV Export** - Server-side CSV export of all activity logs (admin only) + client-side CSV export on Projects, Stakeholders, Alerts pages with BOM for Excel compatibility
+34. **Custom Dashboard Widgets** - Show/hide and reorder dashboard sections (KPI Cards, Filters, RAG Chart, Status Chart, Projects at Risk, Delayed Stakeholders, Project Table, Stakeholder Table) via Sheet panel with toggle switches and arrow buttons; persisted per user via /api/dashboard/widgets
+35. **Mobile-Responsive Views** - Tailwind responsive classes across all pages: overflow-x-auto tables, flex-wrap filters, responsive grid columns, touch-friendly controls
 
 ## Access Control Roles
 - **admin** - Full access: manage users, assign roles, delete projects/stakeholders, manage templates
@@ -98,6 +104,13 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `/api/projects/:id/clone` - Clone project with stages and stakeholders (POST)
 - `/api/projects/:projectId/activity-logs` - Project-level activity logs (GET)
 - `/api/activity-logs` - Activity log listing with filters
+- `/api/activity-logs/export` - CSV export of audit trail (admin only)
+- `/api/projects/:projectId/change-requests` - Change request CRUD (GET/POST)
+- `/api/change-requests/:id` - Change request update (PUT)
+- `/api/change-requests/:id/approve` - Approve/reject change request (PUT, admin/pmo_manager)
+- `/api/resource-utilization` - Resource workload aggregation (GET)
+- `/api/delay-forecast` - Velocity-based delay predictions (GET)
+- `/api/dashboard/widgets` - User dashboard widget config (GET/PUT)
 - `/api/projects/:projectId/comments` - Comment CRUD
 - `/api/projects/:projectId/attachments` - Project file attachments (GET/POST)
 - `/api/stages/:stageId/attachments` - Stage file attachments (GET/POST)
@@ -148,6 +161,8 @@ A comprehensive PMO (Project Management Office) system for Al Naboodah — track
 - `client/src/pages/alerts.tsx` - Alert management
 - `client/src/pages/reports.tsx` - Reports (SLA Compliance, Financial Summary, Stakeholder Performance)
 - `client/src/pages/admin.tsx` - Admin panel (Users, Activity Logs, Access Control, Templates)
+- `client/src/pages/resources.tsx` - Resource Utilization dashboard with workload table and charts
+- `client/src/pages/forecasting.tsx` - Predictive Delay Forecasting with velocity analysis
 - `client/src/components/app-sidebar.tsx` - Sidebar with role-based nav items + notification bell
 
 ## Design System

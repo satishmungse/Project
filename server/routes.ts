@@ -9,7 +9,7 @@ import { runSlaCheck, updateSubtaskSlaStatuses } from "./sla-engine";
 import { sendStatusChangeEmail, sendTaskAssignmentEmail, createApprovalToken } from "./email-service";
 import { generateRiskPrediction, generateDelayAnalysis, generateExecutiveSummary, generateSlaForecast, queryProjects, generateBudgetAnalysis, generateMonthlyReport, parseActionFromText } from "./ai-service";
 import { users } from "@shared/models/auth";
-import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments, systemSettings, emailApprovalTokens } from "@shared/schema";
+import { userRoles, projects, stakeholders, projectStakeholders, stages, subTasks, alerts, financialImpacts, comments, activityLogs, contractorPenalties, notifications, projectTemplates, projectRisks, projectCosts, projectAttachments, systemSettings, emailApprovalTokens, changeRequests, insertChangeRequestSchema } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -2008,6 +2008,326 @@ export async function registerRoutes(
     } catch (err) {
       console.error("AI monthly report error:", err);
       res.status(500).json({ message: "Failed to generate monthly report" });
+    }
+  });
+
+  // ─── Change Requests ───
+  app.get("/api/projects/:projectId/change-requests", isAuthenticated, async (req: any, res) => {
+    try {
+      const projectId = parseInt(req.params.projectId);
+      const crs = await storage.getProjectChangeRequests(projectId);
+      res.json(crs);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to fetch change requests" });
+    }
+  });
+
+  app.post("/api/projects/:projectId/change-requests", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      const projectId = parseInt(req.params.projectId);
+      const { userId, userName } = getUserInfo(req);
+      const body = req.body;
+      const validated = insertChangeRequestSchema.parse({
+        projectId,
+        requestedBy: userId,
+        requestedByName: userName,
+        title: body.title,
+        description: body.description,
+        changeType: body.changeType,
+        status: "Submitted",
+        priority: body.priority || "Medium",
+        impactOnCost: body.impactOnCost || null,
+        impactOnScheduleDays: body.impactOnScheduleDays || null,
+        justification: body.justification || null,
+      });
+      const cr = await storage.createChangeRequest(validated);
+      await storage.createActivityLog({
+        userId,
+        userName,
+        action: "create",
+        entityType: "change_request",
+        entityId: cr.id,
+        details: `Created change request "${cr.title}" for project #${projectId}`,
+      });
+      res.status(201).json(cr);
+    } catch (err) {
+      console.error("Error creating change request:", err);
+      res.status(500).json({ message: "Failed to create change request" });
+    }
+  });
+
+  app.put("/api/change-requests/:id", isAuthenticated, canEdit, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { userId, userName } = getUserInfo(req);
+      const updates = req.body;
+      const cr = await storage.updateChangeRequest(id, updates);
+      await storage.createActivityLog({
+        userId,
+        userName,
+        action: "update",
+        entityType: "change_request",
+        entityId: id,
+        details: `Updated change request "${cr.title}"`,
+      });
+      res.json(cr);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update change request" });
+    }
+  });
+
+  app.put("/api/change-requests/:id/approve", isAuthenticated, isRole("admin", "pmo_manager"), async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { userId, userName } = getUserInfo(req);
+      const { status, approverNotes } = req.body;
+      if (!["Approved", "Rejected"].includes(status)) {
+        return res.status(400).json({ message: "Status must be Approved or Rejected" });
+      }
+      const cr = await storage.updateChangeRequest(id, {
+        status,
+        approverNotes: approverNotes || null,
+        approvedBy: userId,
+        approvedByName: userName,
+        approvedAt: new Date(),
+      });
+      await storage.createActivityLog({
+        userId,
+        userName,
+        action: status === "Approved" ? "approve" : "reject",
+        entityType: "change_request",
+        entityId: id,
+        details: `${status} change request "${cr.title}"${approverNotes ? `: ${approverNotes}` : ""}`,
+      });
+      res.json(cr);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to approve/reject change request" });
+    }
+  });
+
+  app.delete("/api/change-requests/:id", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { userId, userName } = getUserInfo(req);
+      await storage.deleteChangeRequest(id);
+      await storage.createActivityLog({
+        userId,
+        userName,
+        action: "delete",
+        entityType: "change_request",
+        entityId: id,
+        details: `Deleted change request #${id}`,
+      });
+      res.json({ message: "Change request deleted" });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to delete change request" });
+    }
+  });
+
+  // ─── Resource Utilization ───
+  app.get("/api/resource-utilization", isAuthenticated, async (req: any, res) => {
+    try {
+      const allProjects = await storage.getProjects();
+      const allStakeholders = await storage.getStakeholders();
+      const resourceMap = new Map<number, {
+        name: string; role: string; type: string; department: string | null; email: string | null;
+        totalProjects: number; activeProjects: number; totalStages: number; activeStages: number;
+        totalSubTasks: number; inProgressTasks: number; completedTasks: number; overdueTasks: number; delayDays: number;
+      }>();
+
+      for (const s of allStakeholders) {
+        resourceMap.set(s.id, {
+          name: s.name, role: s.role, type: s.type, department: s.department, email: s.email,
+          totalProjects: 0, activeProjects: 0, totalStages: 0, activeStages: 0,
+          totalSubTasks: 0, inProgressTasks: 0, completedTasks: 0, overdueTasks: 0, delayDays: 0,
+        });
+      }
+
+      for (const project of allProjects) {
+        const isActive = project.status === "In Progress" || project.status === "Active";
+        const assignedStakeholderIds = new Set<number>();
+        if (project.stakeholders) {
+          for (const ps of project.stakeholders) {
+            assignedStakeholderIds.add(ps.stakeholderId);
+          }
+        }
+        for (const sid of assignedStakeholderIds) {
+          const r = resourceMap.get(sid);
+          if (r) {
+            r.totalProjects++;
+            if (isActive) r.activeProjects++;
+          }
+        }
+        if (project.stages) {
+          for (const stage of project.stages) {
+            if (stage.ownerId) {
+              const r = resourceMap.get(stage.ownerId);
+              if (r) {
+                r.totalStages++;
+                if (stage.status === "In Progress") r.activeStages++;
+                r.delayDays += stage.delayDays || 0;
+              }
+            }
+            if (stage.subTasks) {
+              for (const task of stage.subTasks) {
+                const ownerIds: number[] = [];
+                if (stage.ownerId) ownerIds.push(stage.ownerId);
+                for (const oid of ownerIds) {
+                  const r = resourceMap.get(oid);
+                  if (r) {
+                    r.totalSubTasks++;
+                    if (task.status === "In Progress") r.inProgressTasks++;
+                    if (task.status === "Completed") r.completedTasks++;
+                    if (task.slaStatus === "Breached") r.overdueTasks++;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const resources = Array.from(resourceMap.values())
+        .filter(r => r.totalProjects > 0 || r.totalStages > 0)
+        .sort((a, b) => b.activeProjects - a.activeProjects);
+
+      res.json(resources);
+    } catch (err) {
+      console.error("Error computing resource utilization:", err);
+      res.status(500).json({ message: "Failed to compute resource utilization" });
+    }
+  });
+
+  // ─── Audit Trail CSV Export ───
+  app.get("/api/activity-logs/export", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const logs = await storage.getActivityLogs();
+      const escCsv = (val: any) => {
+        const s = String(val ?? "");
+        if (s.includes(",") || s.includes('"') || s.includes("\n")) return `"${s.replace(/"/g, '""')}"`;
+        return s;
+      };
+      const header = "Date,User,Action,Entity Type,Entity ID,Details";
+      const rows = logs.map(l =>
+        [
+          l.createdAt ? new Date(l.createdAt).toISOString() : "",
+          escCsv(l.userName || l.userId),
+          escCsv(l.action),
+          escCsv(l.entityType),
+          l.entityId ?? "",
+          escCsv(l.details),
+        ].join(",")
+      );
+      const csv = [header, ...rows].join("\n");
+      const date = new Date().toISOString().split("T")[0];
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename=audit_trail_${date}.csv`);
+      res.send("\uFEFF" + csv);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to export activity logs" });
+    }
+  });
+
+  // ─── Delay Forecast ───
+  function countWorkingDays(start: Date, end: Date): number {
+    let count = 0;
+    const d = new Date(start);
+    while (d <= end) {
+      const dow = d.getDay();
+      if (dow !== 0 && dow !== 6) count++;
+      d.setDate(d.getDate() + 1);
+    }
+    return count;
+  }
+
+  function addWorkingDays(start: Date, days: number): Date {
+    const d = new Date(start);
+    let added = 0;
+    while (added < days) {
+      d.setDate(d.getDate() + 1);
+      if (d.getDay() !== 0 && d.getDay() !== 6) added++;
+    }
+    return d;
+  }
+
+  app.get("/api/delay-forecast", isAuthenticated, async (req: any, res) => {
+    try {
+      const allProjects = await storage.getProjects();
+      const forecasts: any[] = [];
+      const now = new Date();
+
+      for (const project of allProjects) {
+        if (project.status === "Completed" || project.status === "Cancelled") continue;
+        if (!project.stages) continue;
+        for (const stage of project.stages) {
+          if (stage.status === "Completed" || stage.status === "Cancelled" || stage.status === "Pending") continue;
+          const stageStart = stage.actualStartDate || stage.plannedStartDate;
+          const stageEnd = stage.plannedEndDate;
+          if (!stageStart || !stageEnd) continue;
+
+          const totalPlannedDays = countWorkingDays(new Date(stageStart), new Date(stageEnd));
+          const elapsedDays = countWorkingDays(new Date(stageStart), now);
+          const pct = stage.percentComplete || 0;
+          const velocity = pct / Math.max(elapsedDays, 1);
+          const estimatedTotalDays = velocity > 0 ? Math.ceil(100 / velocity) : totalPlannedDays * 2;
+          const slaRemainingDays = Math.max(0, totalPlannedDays - elapsedDays);
+          const estimatedRemainingDays = Math.max(0, estimatedTotalDays - elapsedDays);
+
+          let riskLevel = "Low";
+          if (estimatedRemainingDays > slaRemainingDays * 1.5) riskLevel = "Critical";
+          else if (estimatedRemainingDays > slaRemainingDays * 1.2) riskLevel = "High";
+          else if (estimatedRemainingDays > slaRemainingDays) riskLevel = "Medium";
+
+          const predictedEndDate = addWorkingDays(new Date(stageStart), estimatedTotalDays);
+
+          forecasts.push({
+            projectId: project.id,
+            projectName: project.name,
+            stageId: stage.id,
+            stageName: stage.name,
+            percentComplete: pct,
+            velocity: Math.round(velocity * 100) / 100,
+            totalPlannedDays,
+            elapsedDays,
+            estimatedTotalDays,
+            slaRemainingDays,
+            estimatedRemainingDays,
+            riskLevel,
+            predictedEndDate: predictedEndDate.toISOString().split("T")[0],
+            plannedEndDate: new Date(stageEnd).toISOString().split("T")[0],
+          });
+        }
+      }
+
+      const riskOrder: Record<string, number> = { Critical: 0, High: 1, Medium: 2, Low: 3 };
+      forecasts.sort((a, b) => (riskOrder[a.riskLevel] ?? 4) - (riskOrder[b.riskLevel] ?? 4));
+      res.json(forecasts);
+    } catch (err) {
+      console.error("Error computing delay forecast:", err);
+      res.status(500).json({ message: "Failed to compute delay forecast" });
+    }
+  });
+
+  // ─── Dashboard Widgets ───
+  app.get("/api/dashboard/widgets", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.id || req.user?.claims?.sub;
+      const widgets = await storage.getUserDashboardWidgets(userId);
+      res.json(widgets);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to get dashboard widgets" });
+    }
+  });
+
+  app.put("/api/dashboard/widgets", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.id || req.user?.claims?.sub;
+      const widgets = req.body;
+      if (!Array.isArray(widgets)) return res.status(400).json({ message: "Expected array of widgets" });
+      const saved = await storage.saveUserDashboardWidgets(userId, widgets);
+      res.json(saved);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to save dashboard widgets" });
     }
   });
 

@@ -238,6 +238,36 @@ export const projectAttachments = pgTable("project_attachments", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const changeRequests = pgTable("change_requests", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  requestedBy: varchar("requested_by").notNull(),
+  requestedByName: text("requested_by_name"),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  changeType: text("change_type").notNull(),
+  status: text("status").notNull().default("Submitted"),
+  priority: text("priority").notNull().default("Medium"),
+  impactOnCost: decimal("impact_on_cost", { precision: 15, scale: 2 }),
+  impactOnScheduleDays: integer("impact_on_schedule_days"),
+  justification: text("justification"),
+  approverNotes: text("approver_notes"),
+  approvedBy: varchar("approved_by"),
+  approvedByName: text("approved_by_name"),
+  approvedAt: timestamp("approved_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const dashboardWidgets = pgTable("dashboard_widgets", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  widgetType: text("widget_type").notNull(),
+  position: integer("position").notNull(),
+  visible: boolean("visible").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const systemSettings = pgTable("system_settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
@@ -266,6 +296,11 @@ export const projectsRelations = relations(projects, ({ many }) => ({
   risks: many(projectRisks),
   subTasks: many(subTasks),
   contractorPenalties: many(contractorPenalties),
+  changeRequests: many(changeRequests),
+}));
+
+export const changeRequestsRelations = relations(changeRequests, ({ one }) => ({
+  project: one(projects, { fields: [changeRequests.projectId], references: [projects.id] }),
 }));
 
 export const stakeholdersRelations = relations(stakeholders, ({ many }) => ({
@@ -327,6 +362,7 @@ export const insertProjectRiskSchema = createInsertSchema(projectRisks).omit({ i
 export const insertContractorPenaltySchema = createInsertSchema(contractorPenalties).omit({ id: true, createdAt: true, updatedAt: true, accruedPenalty: true, certifiedPenalty: true, recoveredPenalty: true, waivedPenalty: true, waiverReason: true, waiverApprovedBy: true });
 export const insertNotificationSchema = createInsertSchema(notifications).omit({ id: true, createdAt: true, isRead: true });
 export const insertProjectTemplateSchema = createInsertSchema(projectTemplates).omit({ id: true, createdAt: true });
+export const insertChangeRequestSchema = createInsertSchema(changeRequests).omit({ id: true, createdAt: true, updatedAt: true, approvedBy: true, approvedByName: true, approvedAt: true, approverNotes: true });
 
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = z.infer<typeof insertProjectSchema>;
@@ -383,6 +419,11 @@ export type ProjectAttachment = typeof projectAttachments.$inferSelect;
 
 export type UserRole = typeof userRoles.$inferSelect;
 export type ActivityLog = typeof activityLogs.$inferSelect;
+
+export type ChangeRequest = typeof changeRequests.$inferSelect;
+export type InsertChangeRequest = z.infer<typeof insertChangeRequestSchema>;
+
+export type DashboardWidget = typeof dashboardWidgets.$inferSelect;
 
 export type SystemSetting = typeof systemSettings.$inferSelect;
 export type EmailApprovalToken = typeof emailApprovalTokens.$inferSelect;

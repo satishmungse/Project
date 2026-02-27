@@ -179,7 +179,7 @@ export default function Timeline() {
   }
 
   const ROW_HEIGHT = "h-10";
-  const LABEL_WIDTH = "w-72 min-w-72";
+  const LABEL_WIDTH = "w-48 min-w-48 sm:w-72 sm:min-w-72";
 
   return (
     <div className="p-6 space-y-4" data-testid="page-timeline">
@@ -192,7 +192,7 @@ export default function Timeline() {
         <div className="flex items-center gap-3 flex-wrap">
           <Filter className="w-4 h-4 text-muted-foreground flex-shrink-0" />
           <Select value={businessUnitFilter} onValueChange={setBusinessUnitFilter}>
-            <SelectTrigger className="w-44" data-testid="select-business-unit">
+            <SelectTrigger className="w-full sm:w-44" data-testid="select-business-unit">
               <SelectValue placeholder="Business Unit" />
             </SelectTrigger>
             <SelectContent>
@@ -204,7 +204,7 @@ export default function Timeline() {
           </Select>
 
           <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-            <SelectTrigger className="w-36" data-testid="select-priority">
+            <SelectTrigger className="w-full sm:w-36" data-testid="select-priority">
               <SelectValue placeholder="Priority" />
             </SelectTrigger>
             <SelectContent>
@@ -217,7 +217,7 @@ export default function Timeline() {
           </Select>
 
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-36" data-testid="select-status">
+            <SelectTrigger className="w-full sm:w-36" data-testid="select-status">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
@@ -250,7 +250,7 @@ export default function Timeline() {
         </Card>
       ) : (
         <Card className="overflow-hidden">
-          <div className="flex" ref={scrollRef}>
+          <div className="flex overflow-x-auto" ref={scrollRef} style={{ WebkitOverflowScrolling: 'touch' }}>
             <div className={`${LABEL_WIDTH} flex-shrink-0 border-r border-border`}>
               <div className="h-12 flex items-center px-4 border-b border-border bg-muted/30">
                 <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Project / Stage</span>

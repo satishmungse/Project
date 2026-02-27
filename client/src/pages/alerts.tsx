@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAlerts, useResolveAlert } from "@/hooks/use-alerts";
 import { SeverityBadge } from "@/components/ui-badges";
 import { format } from "date-fns";
-import { AlertTriangle, CheckCircle2, Filter, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Filter, RefreshCw, ShieldCheck, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +51,43 @@ export default function Alerts() {
         </div>
 
         <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="button-export-csv"
+            onClick={() => {
+              if (!alerts || alerts.length === 0) return;
+              const escape = (val: string) => {
+                if (val.includes(",") || val.includes('"') || val.includes("\n")) {
+                  return '"' + val.replace(/"/g, '""') + '"';
+                }
+                return val;
+              };
+              const headers = ["Date", "Type", "Severity", "Message", "Project ID", "Resolved", "Resolved At"];
+              const rows = alerts.map(a => [
+                a.createdAt ? format(new Date(a.createdAt), "yyyy-MM-dd HH:mm:ss") : "",
+                a.type,
+                a.severity,
+                a.message,
+                String(a.projectId),
+                a.isResolved ? "Yes" : "No",
+                a.resolvedAt ? format(new Date(a.resolvedAt), "yyyy-MM-dd HH:mm:ss") : "",
+              ]);
+              const csvContent = [headers.map(escape).join(","), ...rows.map(r => r.map(escape).join(","))].join("\n");
+              const bom = "\uFEFF";
+              const blob = new Blob([bom + csvContent], { type: "text/csv;charset=utf-8;" });
+              const url = URL.createObjectURL(blob);
+              const a2 = document.createElement("a");
+              a2.href = url;
+              a2.download = `alerts_${format(new Date(), "yyyy-MM-dd")}.csv`;
+              a2.click();
+              URL.revokeObjectURL(url);
+            }}
+            disabled={!alerts || alerts.length === 0}
+          >
+            <Download className="w-4 h-4 mr-2" />
+            Export CSV
+          </Button>
           <Button
             variant="outline"
             size="sm"
