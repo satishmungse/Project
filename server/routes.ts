@@ -413,7 +413,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get(api.dashboard.stats.path, async (req, res) => {
+  app.get(api.dashboard.stats.path, isAuthenticated, async (req, res) => {
     try {
       const stats = await storage.getDashboardStats();
       res.json(stats);
@@ -423,7 +423,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get(api.projects.list.path, async (req, res) => {
+  app.get(api.projects.list.path, isAuthenticated, async (req, res) => {
     try {
       const projects = await storage.getProjects();
       res.json(projects);
@@ -433,7 +433,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get(api.projects.get.path, async (req, res) => {
+  app.get(api.projects.get.path, isAuthenticated, async (req, res) => {
     try {
       const project = await storage.getProject(Number(req.params.id));
       if (!project) {
@@ -597,7 +597,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get(api.stakeholders.list.path, async (req, res) => {
+  app.get(api.stakeholders.list.path, isAuthenticated, async (req, res) => {
     try {
       const stakeholders = await storage.getStakeholders();
       res.json(stakeholders);
@@ -651,7 +651,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get(api.projectStakeholders.list.path, async (req, res) => {
+  app.get(api.projectStakeholders.list.path, isAuthenticated, async (req, res) => {
     try {
       const projectStakeholders = await storage.getProjectStakeholders(Number(req.params.projectId));
       res.json(projectStakeholders);
@@ -690,7 +690,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get(api.stages.list.path, async (req, res) => {
+  app.get(api.stages.list.path, isAuthenticated, async (req, res) => {
     try {
       const stages = await storage.getProjectStages(Number(req.params.projectId));
       res.json(stages);
@@ -795,7 +795,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get(api.financialImpacts.list.path, async (req, res) => {
+  app.get(api.financialImpacts.list.path, isAuthenticated, async (req, res) => {
     try {
       const impacts = await storage.getProjectFinancialImpacts(Number(req.params.projectId));
       res.json(impacts);
@@ -1282,7 +1282,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get(api.comments.list.path, async (req, res) => {
+  app.get(api.comments.list.path, isAuthenticated, async (req, res) => {
     try {
       const comments = await storage.getProjectComments(Number(req.params.projectId));
       res.json(comments);
@@ -1327,7 +1327,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/stages/:stageId/subtasks", async (req, res) => {
+  app.get("/api/stages/:stageId/subtasks", isAuthenticated, async (req, res) => {
     try {
       const subTasks = await storage.getStageSubTasks(Number(req.params.stageId));
       res.json(subTasks);
@@ -1560,7 +1560,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/projects/:projectId/risks", async (req, res) => {
+  app.get("/api/projects/:projectId/risks", isAuthenticated, async (req, res) => {
     try {
       const risks = await storage.getProjectRisks(Number(req.params.projectId));
       res.json(risks);
@@ -1615,7 +1615,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/projects/:projectId/penalties", async (req, res) => {
+  app.get("/api/projects/:projectId/penalties", isAuthenticated, async (req, res) => {
     try {
       const penalties = await storage.getContractorPenalties(Number(req.params.projectId));
       res.json(penalties);
@@ -1671,7 +1671,12 @@ export async function registerRoutes(
 
   app.patch("/api/notifications/:id/read", isAuthenticated, async (req: any, res) => {
     try {
-      await storage.markNotificationRead(Number(req.params.id));
+      const notifId = Number(req.params.id);
+      const userId = req.user?.id;
+      const userNotifs = await storage.getNotifications(userId);
+      const owns = userNotifs.some((n: any) => n.id === notifId);
+      if (!owns) return res.status(403).json({ message: "Cannot modify another user's notification" });
+      await storage.markNotificationRead(notifId);
       res.json({ success: true });
     } catch (error) {
       console.error("Error marking notification read:", error);
@@ -1690,7 +1695,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/templates", async (req, res) => {
+  app.get("/api/templates", isAuthenticated, async (req, res) => {
     try {
       const templates = await storage.getProjectTemplates();
       res.json(templates);
@@ -1721,7 +1726,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/projects/:projectId/validate-activation", async (req, res) => {
+  app.get("/api/projects/:projectId/validate-activation", isAuthenticated, async (req, res) => {
     try {
       const project = await storage.getProject(Number(req.params.projectId));
       if (!project) return res.status(404).json({ message: "Project not found" });
@@ -1749,7 +1754,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/projects/:projectId/check-sla", async (req, res) => {
+  app.post("/api/projects/:projectId/check-sla", isAuthenticated, async (req, res) => {
     try {
       const results = await runSlaCheck(Number(req.params.projectId), storage);
       res.json(results);
@@ -2357,7 +2362,7 @@ export async function registerRoutes(
     }
   });
 
-  app.put("/api/cost-forecasts/:id/approve", isAuthenticated, async (req: any, res) => {
+  app.put("/api/cost-forecasts/:id/approve", isAuthenticated, canEdit, async (req: any, res) => {
     try {
       const id = Number(req.params.id);
       const { userId, userName } = getUserInfo(req);
@@ -2398,7 +2403,7 @@ export async function registerRoutes(
     }
   });
 
-  app.put("/api/cost-forecasts/:id/dismiss", isAuthenticated, async (req: any, res) => {
+  app.put("/api/cost-forecasts/:id/dismiss", isAuthenticated, canEdit, async (req: any, res) => {
     try {
       const id = Number(req.params.id);
       const { userId, userName } = getUserInfo(req);
@@ -2659,7 +2664,7 @@ async function ensureAdminUser() {
       userId: adminUser.id,
       role: "admin",
     }).onConflictDoNothing();
-    console.log("Default admin user created (username: admin, password: admin123)");
+    console.log("Default admin user created");
   }
 }
 

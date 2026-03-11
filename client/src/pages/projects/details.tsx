@@ -474,7 +474,7 @@ export default function ProjectDetails() {
   if (isLoading) return <div className="p-8"><Skeleton className="h-[400px] w-full rounded-2xl" /></div>;
   if (!project) return <div className="p-8 text-center text-muted-foreground">Project not found</div>;
 
-  const toDateStr = (d: any) => d ? new Date(d).toISOString().split('T')[0] : '';
+  const toDateStr = (d: any) => { if (!d) return ''; const dt = new Date(d); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; };
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in">
@@ -951,7 +951,7 @@ export default function ProjectDetails() {
 }
 
 function EditProjectDialog({ project, open, onOpenChange, onSubmit, isPending }: any) {
-  const toDateStr = (d: any) => d ? new Date(d).toISOString().split('T')[0] : '';
+  const toDateStr = (d: any) => { if (!d) return ''; const dt = new Date(d); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; };
   const form = useForm<z.infer<typeof editProjectSchema>>({
     resolver: zodResolver(editProjectSchema),
     defaultValues: {
@@ -1331,7 +1331,7 @@ function SubTasksSection({ stageId, projectId, subTasks: initialSubTasks, allSta
   const completedCount = initialSubTasks.filter(t => t.status === "Completed").length;
   const totalEstimated = initialSubTasks.reduce((sum, t) => sum + parseFloat(t.estimatedCost || "0"), 0);
   const totalActual = initialSubTasks.reduce((sum, t) => sum + parseFloat(t.actualCost || "0"), 0);
-  const toDateStr = (d: any) => d ? new Date(d).toISOString().split('T')[0] : '';
+  const toDateStr = (d: any) => { if (!d) return ''; const dt = new Date(d); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; };
 
   return (
     <div className="mt-4 border-t pt-4">
@@ -1600,7 +1600,7 @@ function RiskRegisterSection({ projectId, risks }: { projectId: number; risks: P
     return "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400";
   };
 
-  const toDateStr = (d: any) => d ? new Date(d).toISOString().split('T')[0] : '';
+  const toDateStr = (d: any) => { if (!d) return ''; const dt = new Date(d); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; };
 
   return (
     <div className="space-y-4">
@@ -2579,7 +2579,8 @@ function CostForecastsSection({ projectId, userRole }: { projectId: number; user
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId, 'cost-forecasts'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects/:id', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects'] });
       toast({ title: "Cost Approved", description: "Cost has been added to Financial Impacts." });
     },
     onError: () => {

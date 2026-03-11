@@ -654,10 +654,10 @@ export default function ProjectsList() {
                     <FormItem><FormLabel>PMO Owner</FormLabel><FormControl><Input placeholder="Jane Smith" {...field} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <FormField control={form.control} name="plannedStartDate" render={({ field }) => (
-                    <FormItem><FormLabel>Planned Start Date</FormLabel><FormControl><Input type="date" {...field} value={field.value ? new Date(field.value).toISOString().split('T')[0] : ''} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>Planned Start Date</FormLabel><FormControl><Input type="date" {...field} value={field.value ? (() => { const dt = new Date(field.value); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; })() : ''} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <FormField control={form.control} name="plannedEndDate" render={({ field }) => (
-                    <FormItem><FormLabel>Planned End Date</FormLabel><FormControl><Input type="date" {...field} value={field.value ? new Date(field.value).toISOString().split('T')[0] : ''} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>Planned End Date</FormLabel><FormControl><Input type="date" {...field} value={field.value ? (() => { const dt = new Date(field.value); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; })() : ''} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <FormField control={form.control} name="priority" render={({ field }) => (
                     <FormItem><FormLabel>Priority</FormLabel>
