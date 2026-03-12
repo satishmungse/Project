@@ -2,10 +2,21 @@ import OpenAI from "openai";
 import type { ProjectWithDetails, DashboardStats, Stage } from "@shared/schema";
 import type { Notification } from "@shared/schema";
 
-const openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-});
+let _openai: OpenAI | null = null;
+
+function getOpenAI(): OpenAI {
+  if (!_openai) {
+    const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY || process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      throw new Error("OpenAI API key not configured. Set AI_INTEGRATIONS_OPENAI_API_KEY or OPENAI_API_KEY environment variable.");
+    }
+    _openai = new OpenAI({
+      apiKey,
+      baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+    });
+  }
+  return _openai;
+}
 
 function summarizeProject(p: ProjectWithDetails): string {
   const stages = p.stages?.map(s => {
@@ -78,8 +89,8 @@ Provide a JSON response with:
 
 Consider: SLA consumption, delay patterns, budget utilization, number of active alerts, risk register items, contractor penalties, stakeholder coverage, and timeline pressure.`;
 
-  const response = await openai.chat.completions.create({
-    model: "gpt-5.2",
+  const response = await getOpenAI().chat.completions.create({
+    model: "gpt-4o",
     messages: [{ role: "user", content: prompt }],
     response_format: { type: "json_object" },
     max_completion_tokens: 2000,
@@ -128,7 +139,7 @@ Provide a JSON response with:
 - estimatedRecoveryDays: estimated working days to recover from the delay (use 0 if no delay yet)
 - impactAssessment: how this delay or risk impacts the overall project`;
 
-  const response = await openai.chat.completions.create({
+  const response = await getOpenAI().chat.completions.create({
     model: "gpt-5.2",
     messages: [{ role: "user", content: prompt }],
     response_format: { type: "json_object" },
@@ -176,7 +187,7 @@ Write a clear, professional executive summary in markdown format covering:
 
 Use AED for all currency amounts. Be specific with project names and numbers. Keep it concise but comprehensive (300-500 words).`;
 
-  const response = await openai.chat.completions.create({
+  const response = await getOpenAI().chat.completions.create({
     model: "gpt-5.2",
     messages: [{ role: "user", content: prompt }],
     max_completion_tokens: 3000,
@@ -219,7 +230,7 @@ For each active (non-completed, non-cancelled) stage, provide a JSON response wi
 
 Consider velocity of work, historical delay patterns in the project, and typical infrastructure project timelines in the UAE.`;
 
-  const response = await openai.chat.completions.create({
+  const response = await getOpenAI().chat.completions.create({
     model: "gpt-5.2",
     messages: [{ role: "user", content: prompt }],
     response_format: { type: "json_object" },
@@ -257,7 +268,7 @@ User Question: ${question}
 
 Answer in markdown format. If the question cannot be answered from the data, say so clearly.`;
 
-  const response = await openai.chat.completions.create({
+  const response = await getOpenAI().chat.completions.create({
     model: "gpt-5.2",
     messages: [{ role: "user", content: prompt }],
     max_completion_tokens: 2000,
@@ -300,7 +311,7 @@ Calculate and provide a JSON response with:
 
 Consider: approved budget, financial impacts recorded, contractor penalties, delay costs, % complete vs budget consumed, and typical cost overrun patterns in UAE infrastructure projects.`;
 
-  const response = await openai.chat.completions.create({
+  const response = await getOpenAI().chat.completions.create({
     model: "gpt-5.2",
     messages: [{ role: "user", content: prompt }],
     response_format: { type: "json_object" },
@@ -372,7 +383,7 @@ Determine the intent and extract parameters. Return a JSON object with:
 
 Match project/stage names flexibly (partial matches OK). If the user mentions an amount with currency, extract just the number. Use "Other" as default cost category if not specified. Infer reasonable defaults.`;
 
-  const response = await openai.chat.completions.create({
+  const response = await getOpenAI().chat.completions.create({
     model: "gpt-5.2",
     messages: [{ role: "user", content: prompt }],
     response_format: { type: "json_object" },
@@ -430,7 +441,7 @@ Generate these slides in order:
 
 Use AED currency. Be specific with numbers and project names. Keep bullets concise and executive-friendly.`;
 
-  const response = await openai.chat.completions.create({
+  const response = await getOpenAI().chat.completions.create({
     model: "gpt-5.2",
     messages: [{ role: "user", content: prompt }],
     response_format: { type: "json_object" },
@@ -506,7 +517,7 @@ For each identified cost, provide:
 
 Return a JSON object with key "forecasts" containing an array of cost forecast items. Only include genuinely relevant forecasts based on the project data — do not fabricate. If the project has no delays or cost risks, return an empty array.`;
 
-  const response = await openai.chat.completions.create({
+  const response = await getOpenAI().chat.completions.create({
     model: "gpt-5.2",
     messages: [{ role: "user", content: prompt }],
     response_format: { type: "json_object" },
